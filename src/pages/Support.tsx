@@ -11,7 +11,6 @@ import { faq } from '@/data/faq';
 import { Nav } from '@/components/layout/Nav';
 
 type Category = 'doubt' | 'bug' | 'report' | 'other';
-type SupportTab = 'human' | 'ai';
 
 /** Session-scoped flag: the initial "presentation" plays once per visit. */
 const GREET_KEY = 'vertex-support-greeted';
@@ -23,11 +22,9 @@ export default function SupportPage() {
   const { account, loading, refreshUnread } = useAuth();
   const reduced = useReducedMotion();
 
-  // ── Tabs + character direction ──
-  const [tab, setTab] = useState<SupportTab>('human');
-  const [peek, setPeek] = useState<SupportTab | null>(null); // hover preview
+  // The support page exposes FAQs and real account tickets. The AI widget is
+  // intentionally not linked while its provider is paused.
   const [showGreet, setShowGreet] = useState(false);
-  const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // One-time presentation per session: head sweeps right→left with the
   // "choose" bubble, only on the very first /support visit of the session.
@@ -47,35 +44,8 @@ export default function SupportPage() {
     return () => clearTimeout(t);
   }, [reduced]);
 
-  const mascotLook: MascotLook =
-    peek !== null ? (peek === 'ai' ? 'right' : 'left') : tab === 'ai' ? 'right' : 'left';
-  const held: MascotProp = tab === 'ai' ? 'chat' : 'ticket';
-
-  const onTabEnter = (target: SupportTab) => {
-    if (target === tab || reduced) return;
-    if (peekTimer.current) clearTimeout(peekTimer.current);
-    setPeek(target);
-    // Glance back to the active tab after 600ms if the user doesn't click.
-    peekTimer.current = setTimeout(() => setPeek(null), 600);
-  };
-  const onTabLeave = () => {
-    if (peekTimer.current) clearTimeout(peekTimer.current);
-    setPeek(null);
-  };
-  const chooseTab = (target: SupportTab) => {
-    if (peekTimer.current) clearTimeout(peekTimer.current);
-    // Micro-anticipation: the mascot looks first; the panel swaps right after.
-    if (!reduced) {
-      setPeek(target);
-      setTimeout(() => {
-        setTab(target);
-        setPeek(null);
-      }, 150);
-    } else {
-      setTab(target);
-      setPeek(null);
-    }
-  };
+  const mascotLook: MascotLook = 'left';
+  const held: MascotProp = 'ticket';
 
   // ── Conversation state ──
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
@@ -215,7 +185,7 @@ export default function SupportPage() {
   const inputCls =
     'w-full rounded-lg border border-ink-50/10 bg-ink-950 px-4 py-3 text-sm text-ink-50 placeholder:text-ink-600 outline-none transition-colors focus:border-ink-50/25';
 
-  const mascotGreetingText = tab === 'ai' ? t.account.mascotAi : showGreet ? t.account.mascotChoose : t.account.mascotGreeting;
+  const mascotGreetingText = showGreet ? t.account.mascotChoose : t.account.mascotGreeting;
   const publicFaq = faq.slice(0, 6);
 
   return (
@@ -283,13 +253,12 @@ export default function SupportPage() {
               <LanguageTransition>{t.account.loginToContact}</LanguageTransition>
             </p>
             <div className="mt-6 flex flex-wrap gap-4">
-              <button
-                type="button"
-                onClick={() => window.dispatchEvent(new CustomEvent('vertex:open-chat'))}
+              <a
+                href="#support-faq-title"
                 className="inline-flex h-11 items-center rounded-full bg-[#f2a28b] px-6 font-mono text-xs uppercase tracking-[0.06em] text-ink-950 transition-all hover:brightness-110"
               >
-                {t.account.aiTabCta}
-              </button>
+                {lang === 'es' ? 'Ver preguntas frecuentes' : 'Browse the FAQs'}
+              </a>
               <Link
                 to="/login"
                 className="inline-flex h-11 items-center rounded-full bg-ink-0 px-6 font-mono text-xs uppercase tracking-[0.06em] text-ink-950 transition-all hover:bg-ink-100"
@@ -299,61 +268,6 @@ export default function SupportPage() {
             </div>
           </motion.div>
         ) : (
-          <>
-            {/* ── Tab switcher: the mascot looks toward whichever tab you hover ── */}
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.2, ease: EASE_PREMIUM }}
-              className="mt-10 flex justify-center"
-            >
-              <div className="inline-flex rounded-full border border-ink-50/10 bg-ink-950/60 p-1">
-                {(
-                  [
-                    { key: 'human' as SupportTab, label: t.account.tabHuman },
-                    { key: 'ai' as SupportTab, label: t.account.tabAi },
-                  ]
-                ).map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onMouseEnter={() => onTabEnter(item.key)}
-                    onMouseLeave={onTabLeave}
-                    onFocus={() => onTabEnter(item.key)}
-                    onBlur={onTabLeave}
-                    onClick={() => chooseTab(item.key)}
-                    aria-pressed={tab === item.key}
-                    className={`relative rounded-full px-5 py-2.5 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors duration-300 ${
-                      tab === item.key
-                        ? 'text-ink-950'
-                        : 'text-ink-400 hover:text-ink-100'
-                    }`}
-                  >
-                    {tab === item.key && (
-                      <motion.span
-                        layoutId="support-tab-pill"
-                        className="absolute inset-0 rounded-full bg-[#f2a28b]"
-                        transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-                      />
-                    )}
-                    <span className="relative z-10 flex items-center gap-2">
-                      {item.key === 'human' ? (
-                        <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                        </svg>
-                      ) : (
-                        <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 3.104v5.714a2.25 2.25 0 01-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 014.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0112 15a9.065 9.065 0 00-6.23-.693L5 14.5m14.8.8l1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0112 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5" />
-                        </svg>
-                      )}
-                      {item.label}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </motion.div>
-
-            {tab === 'human' ? (
           <>
             {/* ── Thread picker (only when several exist) ── */}
             {threads.length > 1 && !composing && (
@@ -570,27 +484,7 @@ export default function SupportPage() {
                 </button>
               </motion.div>
             )}
-            </>
-          ) : (
-            /* ── IA tab: open the FAQ chat widget ── */
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.7, delay: 0.25, ease: EASE_PREMIUM }}
-              className="mt-10 border border-ink-50/10 bg-ink-900/20 p-8 text-center"
-            >
-              <p className="text-sm text-ink-300">
-                <LanguageTransition>{t.account.aiTabHint}</LanguageTransition>
-              </p>
-              <button
-                type="button"
-                onClick={() => window.dispatchEvent(new CustomEvent('vertex:open-chat'))}
-                className="mt-6 inline-flex h-11 items-center rounded-full bg-[#f2a28b] px-7 font-mono text-xs uppercase tracking-[0.06em] text-ink-950 transition-all hover:brightness-110"
-              >              {t.account.aiTabCta}
-            </button>
-            </motion.div>
-          )}
-        </>
+          </>
         )}
       </div>
     </main>
