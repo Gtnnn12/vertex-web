@@ -48,6 +48,8 @@ function ProductWindow() {
     <motion.div initial={reduce ? false : { opacity: 0, scale: .8 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: .8, duration: .5 }} className="absolute -right-3 -top-7 hidden items-center gap-2 rounded-full border border-white/10 bg-[#171b15] px-3 py-2 shadow-xl sm:flex"><span className="grid h-5 w-5 place-items-center rounded-full bg-[#f2a28b]/15 text-[#f2a28b]">✳</span><span className="font-mono text-[8px] uppercase tracking-[.12em] text-[#c4c9c0]">{t.landing.previewFoot}</span></motion.div>
     <div className="absolute -bottom-5 -left-4 hidden h-24 w-24 items-center justify-center rounded-full border border-white/[.1] bg-[#141714] shadow-2xl sm:flex"><VertexMascot size={92} /></div>
   </motion.div>;
+}
+
 function LandingQuestions() {
   const { lang } = useI18n();
   const questions = lang === 'es' ? [
