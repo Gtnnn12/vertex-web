@@ -64,8 +64,11 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   if (csrf) headers['X-CSRF-Token'] = csrf;
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
 
-  if (!VERTEX_API_BASE) throw new ApiError('Vertex API is not configured for this deployment.', 0);
-  const res = await fetch(`${VERTEX_API_BASE}${path}`, {
+  // Production deployments use the same-origin Pages Function proxy unless
+  // an explicit VITE_VERTEX_API override is configured. An empty base is
+  // therefore intentional and should keep the request relative to this site.
+  const url = VERTEX_API_BASE ? `${VERTEX_API_BASE}${path}` : path;
+  const res = await fetch(url, {
     method: opts.method ?? 'GET',
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
