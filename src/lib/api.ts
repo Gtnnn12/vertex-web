@@ -31,7 +31,9 @@ export function getToken(): string | null {
   return readCsrfCookie() ? 'http-only-session' : null;
 }
 
-export function setToken(_token: string | null): void {
+export function setToken(token: string | null): void {
+  // The token is intentionally ignored; authentication stays in the HttpOnly cookie.
+  void token;
   try {
     localStorage.removeItem(LEGACY_TOKEN_KEY);
   } catch {
