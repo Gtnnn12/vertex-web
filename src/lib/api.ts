@@ -101,6 +101,7 @@ export interface WebAccount {
   displayName: string | null;
   email: string | null;
   emailVerified: boolean;
+  hasRecoveryCode: boolean;
   createdAt: number | null;
   isAdmin: boolean;
   /** 'owner' | administrator-grade role or null for regular users (UI only). */

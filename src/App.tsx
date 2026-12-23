@@ -25,6 +25,8 @@ function RouteMetadata() {
       '/news': lang === 'es' ? 'Vertex — Novedades' : 'Vertex — Newsroom',
       '/suggestions': lang === 'es' ? 'Vertex — Vertex Escucha' : 'Vertex — Vertex Listens',
       '/password-help': lang === 'es' ? 'Vertex — Recuperar acceso' : 'Vertex — Recover account',
+      '/terms': lang === 'es' ? 'Vertex — Términos de uso' : 'Vertex — Terms of service',
+      '/privacy': lang === 'es' ? 'Vertex — Privacidad' : 'Vertex — Privacy',
       '/verify-email': lang === 'es' ? 'Vertex — Verificar correo' : 'Vertex — Verify email',
     };
     document.documentElement.lang = lang;
@@ -59,6 +61,7 @@ const NewsPage = lazy(() => import('@/pages/News'));
 const SuggestionsPage = lazy(() => import('@/pages/Suggestions'));
 const VerifyEmailPage = lazy(() => import('@/pages/VerifyEmail'));
 const PasswordHelpPage = lazy(() => import('@/pages/PasswordHelp'));
+const LegalPage = lazy(() => import('@/pages/Legal'));
 
 export default function App() {
   return (
@@ -76,6 +79,8 @@ export default function App() {
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/verify-email" element={<VerifyEmailPage />} />
             <Route path="/password-help" element={<PasswordHelpPage />} />
+            <Route path="/terms" element={<LegalPage />} />
+            <Route path="/privacy" element={<LegalPage />} />
             <Route path="/account" element={<AccountPage />} />
             <Route path="/support" element={<SupportPage />} />
             <Route path="/netrex" element={<NetrexPage />} />

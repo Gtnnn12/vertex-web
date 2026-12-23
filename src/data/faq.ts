@@ -47,6 +47,27 @@ export const faq: FaqEntry[] = [
     a_es: 'No. Reservar un nick de Vertex es gratis.',
   },
   {
+    id: 'early-reservation-email',
+    q_en: 'Can I reserve a nickname without email right now?',
+    q_es: '¿Puedo reservar mi nick sin correo por ahora?',
+    a_en: 'Early reservations use a username and password. Email verification and email-based recovery are not available yet while Vertex prepares its official domain. Each account receives a one-time recovery code; save it privately. Once email is available, you can link and verify it on the same Vertex account. Features requiring verified email remain restricted.',
+    a_es: 'Las reservas anticipadas se hacen con nick y contraseña. La verificación y recuperación por correo aún no están disponibles mientras Vertex prepara su dominio oficial. Cada cuenta recibe un código de recuperación de un solo uso; guárdalo en privado. Cuando el correo esté disponible, podrás vincularlo y verificarlo en la misma cuenta Vertex. Las funciones que requieren correo verificado siguen restringidas.',
+  },
+  {
+    id: 'recovery-code',
+    q_en: 'How do I recover my password without email?',
+    q_es: '¿Cómo recupero mi contraseña sin correo?',
+    a_en: 'Use the one-time recovery code shown when you reserve your username. It can reset the password once. If you are still signed in but lost the code, create a new code in Account → Security. Without access to the account or its unused recovery code, recovery is not available yet.',
+    a_es: 'Usa el código de recuperación de un solo uso que aparece al reservar el nick. Permite restablecer la contraseña una vez. Si sigues dentro de tu cuenta pero perdiste el código, crea otro en Cuenta → Seguridad. Sin acceso a la cuenta ni al código sin usar, la recuperación todavía no está disponible.',
+  },
+  {
+    id: 'official-domain',
+    q_en: 'When will email verification be available?',
+    q_es: '¿Cuándo estará disponible la verificación por correo?',
+    a_en: 'Vertex is preparing its official domain and email service. Email verification and email recovery will be announced when ready; no date is confirmed.',
+    a_es: 'Vertex está preparando su dominio oficial y el servicio de correo. Anunciaremos la verificación y recuperación por correo cuando estén listas; no hay una fecha confirmada.',
+  },
+  {
     id: 'netrex-includes',
     q_en: 'What does Netrex include?',
     q_es: '¿Qué incluye Netrex?',
