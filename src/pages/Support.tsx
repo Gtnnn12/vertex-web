@@ -6,7 +6,9 @@ import { useAuth } from '@/lib/auth';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { api, type ThreadMessage, type ThreadSummary } from '@/lib/api';
 import { EASE_PREMIUM } from '@/lib/motion';
-import { RobotMascot, type MascotLook, type MascotProp } from '@/components/system/RobotMascot';
+import { VertexMascot, type MascotLook, type MascotProp } from '@/components/system/VertexMascot';
+import { faq } from '@/data/faq';
+import { Nav } from '@/components/layout/Nav';
 
 type Category = 'doubt' | 'bug' | 'report' | 'other';
 type SupportTab = 'human' | 'ai';
@@ -17,11 +19,11 @@ const GREET_KEY = 'vertex-support-greeted';
 const BUBBLE_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 export default function SupportPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { account, loading, refreshUnread } = useAuth();
   const reduced = useReducedMotion();
 
-  // ── Tabs + robot direction ──
+  // ── Tabs + character direction ──
   const [tab, setTab] = useState<SupportTab>('human');
   const [peek, setPeek] = useState<SupportTab | null>(null); // hover preview
   const [showGreet, setShowGreet] = useState(false);
@@ -45,7 +47,7 @@ export default function SupportPage() {
     return () => clearTimeout(t);
   }, [reduced]);
 
-  const robotLook: MascotLook =
+  const mascotLook: MascotLook =
     peek !== null ? (peek === 'ai' ? 'right' : 'left') : tab === 'ai' ? 'right' : 'left';
   const held: MascotProp = tab === 'ai' ? 'chat' : 'ticket';
 
@@ -62,7 +64,7 @@ export default function SupportPage() {
   };
   const chooseTab = (target: SupportTab) => {
     if (peekTimer.current) clearTimeout(peekTimer.current);
-    // Micro-anticipation: the robot looks first; the panel swaps right after.
+    // Micro-anticipation: the mascot looks first; the panel swaps right after.
     if (!reduced) {
       setPeek(target);
       setTimeout(() => {
@@ -125,9 +127,10 @@ export default function SupportPage() {
   useEffect(() => {
     if (!account || !activeThreadId) return;
     const interval = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
       void loadThreads().catch(() => undefined);
       void loadMessages(activeThreadId).catch(() => undefined);
-    }, 15_000);
+    }, 20_000);
     return () => clearInterval(interval);
   }, [account, activeThreadId, loadThreads, loadMessages]);
 
@@ -184,7 +187,7 @@ export default function SupportPage() {
       setSubject('');
       setMessage('');
       setComposing(false);
-      // Robot celebrates the successful send.
+      // Mascot celebrates the successful send.
       if (!reduced) {
         setCelebrate(true);
         setTimeout(() => setCelebrate(false), 2600);
@@ -213,10 +216,13 @@ export default function SupportPage() {
     'w-full rounded-lg border border-ink-50/10 bg-ink-950 px-4 py-3 text-sm text-ink-50 placeholder:text-ink-600 outline-none transition-colors focus:border-ink-50/25';
 
   const mascotGreetingText = tab === 'ai' ? t.account.mascotAi : showGreet ? t.account.mascotChoose : t.account.mascotGreeting;
+  const publicFaq = faq.slice(0, 6);
 
   return (
-    <main className="relative min-h-screen">
+    <main className="support-page relative min-h-screen">
+      <Nav />
       <div className="mx-auto max-w-2xl px-6 pt-40 pb-28">
+        <Link to="/" className="mb-8 inline-flex items-center gap-2 rounded-full border border-ink-50/10 px-4 py-2 text-xs text-ink-300 transition hover:border-ink-50/25 hover:bg-ink-50/[.03]">← {lang === 'es' ? 'Volver al inicio' : 'Back to Vertex'}</Link>
         {/* ── The mascot arrives first ── */}
         <motion.div
           initial={reduced ? { opacity: 0 } : { opacity: 0, y: 24, scale: 0.9 }}
@@ -224,7 +230,7 @@ export default function SupportPage() {
           transition={{ duration: 0.9, ease: EASE_PREMIUM }}
           className="flex flex-col items-center text-center"
         >
-          <RobotMascot size={180} celebrate={celebrate} look={robotLook} held={held} greet={showGreet && !reduced} />
+          <VertexMascot size={180} celebrate={celebrate} look={mascotLook} held={held} greet={showGreet && !reduced} />
           <motion.div
             initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -254,6 +260,18 @@ export default function SupportPage() {
           </p>
         </motion.div>
 
+        <section aria-labelledby="support-faq-title" className="mt-12 border-y border-ink-50/10 py-6">
+          <h2 id="support-faq-title" className="font-display text-xl text-ink-50">{lang === 'es' ? 'Preguntas frecuentes' : 'Frequently asked questions'}</h2>
+          <div className="mt-3 divide-y divide-ink-50/10">
+            {publicFaq.map((entry) => (
+              <details key={entry.id} className="group py-3">
+                <summary className="cursor-pointer list-none text-sm font-medium text-ink-200 marker:hidden">{lang === 'es' ? entry.q_es : entry.q_en}</summary>
+                <p className="mt-2 max-w-2xl text-sm leading-6 text-ink-400">{lang === 'es' ? entry.a_es : entry.a_en}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+
         {!account ? (
           <motion.div
             initial={{ opacity: 0, y: 16 }}
@@ -265,25 +283,24 @@ export default function SupportPage() {
               <LanguageTransition>{t.account.loginToContact}</LanguageTransition>
             </p>
             <div className="mt-6 flex flex-wrap gap-4">
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent('vertex:open-chat'))}
+                className="inline-flex h-11 items-center rounded-full bg-[#f2a28b] px-6 font-mono text-xs uppercase tracking-[0.06em] text-ink-950 transition-all hover:brightness-110"
+              >
+                {t.account.aiTabCta}
+              </button>
               <Link
                 to="/login"
                 className="inline-flex h-11 items-center rounded-full bg-ink-0 px-6 font-mono text-xs uppercase tracking-[0.06em] text-ink-950 transition-all hover:bg-ink-100"
               >
                 {t.account.protectedCta}
               </Link>
-              <a
-                href="https://discord.gg/n3c9MuCJrj"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-11 items-center rounded-full border border-ink-50/10 px-6 font-mono text-xs uppercase tracking-[0.06em] text-ink-100 transition-all hover:border-ink-50/25 hover:bg-ink-50/5"
-              >
-                {t.account.joinDiscord}
-              </a>
             </div>
           </motion.div>
         ) : (
           <>
-            {/* ── Tab switcher: the robot looks toward whichever tab you hover ── */}
+            {/* ── Tab switcher: the mascot looks toward whichever tab you hover ── */}
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
@@ -315,7 +332,7 @@ export default function SupportPage() {
                     {tab === item.key && (
                       <motion.span
                         layoutId="support-tab-pill"
-                        className="absolute inset-0 rounded-full bg-[#57f287]"
+                        className="absolute inset-0 rounded-full bg-[#f2a28b]"
                         transition={{ type: 'spring', stiffness: 400, damping: 32 }}
                       />
                     )}
@@ -354,7 +371,7 @@ export default function SupportPage() {
                   >
                     {th.subject}
                     {th.unread > 0 && (
-                      <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#57f287] px-1 font-mono text-[9px] text-ink-950">
+                      <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f2a28b] px-1 font-mono text-[9px] text-ink-950">
                         {th.unread}
                       </span>
                     )}
@@ -455,14 +472,16 @@ export default function SupportPage() {
                   <span className="font-display text-lg tracking-tight text-ink-50">{activeThread?.subject}</span>
                   <span
                     className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] ${
-                      activeThread?.status === 'answered'
-                        ? 'border-[#57f287]/40 bg-[#57f287]/10 text-[#57f287]'
+                      activeThread?.status === 'open'
+                        ? 'border-[#f2a28b]/40 bg-[#f2a28b]/10 text-[#f2a28b]'
                         : 'border-ink-50/15 bg-ink-50/[0.04] text-ink-400'
                     }`}
                   >
-                    {activeThread?.status === 'answered' ? t.account.statusAnswered : t.account.statusNew}
+                    {activeThread?.status === 'closed' ? t.account.statusClosed : t.account.statusOpen}
                   </span>
                 </div>
+
+                {activeThread?.status === 'closed' && <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="mt-4 flex items-start gap-2 rounded-xl border border-[#f2a28b]/15 bg-[#f2a28b]/[.045] px-3.5 py-3 text-xs leading-5 text-[#cbd4c3]"><span aria-hidden="true" className="mt-px text-[#f2a28b]">↺</span><span>{t.account.closedReplyHint}</span></motion.p>}
 
                 {/* bubbles */}
                 <div ref={scrollRef} className="chat-scroll mt-6 flex max-h-[420px] flex-col gap-3 overflow-y-auto pr-1">
@@ -475,7 +494,7 @@ export default function SupportPage() {
                         transition={{ duration: 0.25, ease: BUBBLE_EASE }}
                         className="flex justify-end"
                       >
-                        <div className="max-w-[80%] rounded-2xl rounded-br-sm border border-[#57f287]/25 bg-[#57f287]/15 px-4 py-2.5 text-sm leading-relaxed text-ink-50">
+                        <div className="max-w-[80%] rounded-2xl rounded-br-sm border border-[#f2a28b]/25 bg-[#f2a28b]/15 px-4 py-2.5 text-sm leading-relaxed text-ink-50">
                           {m.body}
                         </div>
                       </motion.div>
@@ -489,7 +508,7 @@ export default function SupportPage() {
                       >
                         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-ink-950">
                           <span className="scale-[0.22] origin-center">
-                            <RobotMascot size={64} />
+                            <VertexMascot size={64} />
                           </span>
                         </span>
                         <div className="max-w-[80%] rounded-2xl rounded-bl-sm bg-white/[0.06] px-4 py-2.5 text-sm leading-relaxed text-ink-100">
@@ -502,7 +521,7 @@ export default function SupportPage() {
 
                 {/* reply input */}
                 <form onSubmit={sendReply} className="mt-5">
-                  <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] py-1 pl-4 pr-1 transition-colors focus-within:border-[#57f287]/50 focus-within:ring-1 focus-within:ring-[#57f287]/30">
+                  <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] py-1 pl-4 pr-1 transition-colors focus-within:border-[#f2a28b]/50 focus-within:ring-1 focus-within:ring-[#f2a28b]/30">
                     <input
                       type="text"
                       value={reply}
@@ -521,7 +540,7 @@ export default function SupportPage() {
                       type="submit"
                       aria-label={t.account.replySend}
                       disabled={!reply.trim() || sending}
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#57f287] text-ink-950 transition-opacity disabled:opacity-30"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#f2a28b] text-ink-950 transition-opacity disabled:opacity-30"
                     >
                       <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M13 6l6 6-6 6" />
@@ -566,7 +585,7 @@ export default function SupportPage() {
               <button
                 type="button"
                 onClick={() => window.dispatchEvent(new CustomEvent('vertex:open-chat'))}
-                className="mt-6 inline-flex h-11 items-center rounded-full bg-[#57f287] px-7 font-mono text-xs uppercase tracking-[0.06em] text-ink-950 transition-all hover:brightness-110"
+                className="mt-6 inline-flex h-11 items-center rounded-full bg-[#f2a28b] px-7 font-mono text-xs uppercase tracking-[0.06em] text-ink-950 transition-all hover:brightness-110"
               >              {t.account.aiTabCta}
             </button>
             </motion.div>

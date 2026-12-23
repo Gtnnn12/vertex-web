@@ -1,306 +1,141 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { useI18n, LanguageTransition } from '@/i18n';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
-import { useReducedMotion } from '@/lib/useReducedMotion';
 import { api, type ThreadMessage, type ThreadSummary } from '@/lib/api';
-import { EASE_PREMIUM } from '@/lib/motion';
-import { RobotMascot } from '@/components/system/RobotMascot';
+import { useSeasonalTheme } from '@/components/system/SeasonalTheme';
 
-const BUBBLE_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
+type Tab = 'overview' | 'users' | 'tickets' | 'netrex' | 'suggestions' | 'news' | 'activity' | 'staff' | 'appearance';
+type StaffRole = 'owner' | 'administrator' | 'developer' | 'senior_moderator' | 'moderator' | 'support';
+type UserRow = { id: string; username: string; displayName: string | null; isDeleted: boolean; createdAt: number; isAdmin: boolean; staffRole: string | null; netrexState: string; netrexExpiresAt: number | null; status: string; lastSeenAt: number | null };
+type Summary = { totalUsers: number; onlineUsers: number; newUsers7d: number; newUsers30d: number; netrexActive: number; netrexPermanent: number; staffCount: number; bannedUsers: number; spacesCount: number; viewer: { role: string; rank: number; canManageStaff: boolean; canManageNetrex: boolean } };
+type StaffRow = { userId: string; username: string; displayName: string | null; role: StaffRole; grantedAt: number; grantedByUsername: string | null };
+type ActivityRow = { userId: string; username: string; displayName: string | null; createdAt: number; lastSeenAt: number | null; isOnline: boolean; status: string };
+type AuditRow = { id: string; actorUsername: string | null; action: string; targetId: string | null; targetType: string | null; metadata: string | null; createdAt: number };
+
+const ROLES: StaffRole[] = ['administrator', 'developer', 'senior_moderator', 'moderator', 'support'];
+const PAGE_SIZE = 25;
 
 export default function AdminPage() {
-  const { t, lang } = useI18n();
-  const { account, loading } = useAuth();
-  const reduced = useReducedMotion();
-  const location = useLocation();
-
+  const { account, loading: authLoading } = useAuth();
+  const { refresh: refreshPublicTheme } = useSeasonalTheme();
+  const [tab, setTab] = useState<Tab>('overview');
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [users, setUsers] = useState<UserRow[]>([]);
+  const [userTotal, setUserTotal] = useState(0);
+  const [userPage, setUserPage] = useState(1);
+  const [filter, setFilter] = useState('active');
+  const [query, setQuery] = useState('');
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [activeThread, setActiveThread] = useState<string | null>(null);
   const [messages, setMessages] = useState<ThreadMessage[]>([]);
   const [reply, setReply] = useState('');
-  const [sending, setSending] = useState(false);
-  const [savedId, setSavedId] = useState<string | null>(null);
+  const [netrex, setNetrex] = useState<UserRow[]>([]);
+  const [staff, setStaff] = useState<StaffRow[]>([]);
+  const [activity, setActivity] = useState<{ online: ActivityRow[]; recentActive: ActivityRow[]; newUsers: ActivityRow[] } | null>(null);
+  const [audit, setAudit] = useState<AuditRow[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [suggestions, setSuggestions] = useState<any[]>([]);
+  const [news, setNews] = useState<any[]>([]);
+  const [netrexQuery, setNetrexQuery] = useState('');
+  const [netrexTarget, setNetrexTarget] = useState<UserRow | null>(null);
+  const [grantReason, setGrantReason] = useState('');
+  const [grantDays, setGrantDays] = useState('30');
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftSlug, setDraftSlug] = useState('');
+  const [draftSummary, setDraftSummary] = useState('');
+  const [draftContent, setDraftContent] = useState(''); const [editingNewsId, setEditingNewsId] = useState(''); const [editingNewsStatus, setEditingNewsStatus] = useState('draft'); const [scheduleLocal, setScheduleLocal] = useState('');
+  const [seasonalEnabled, setSeasonalEnabled] = useState(false); const [seasonalEndsOn, setSeasonalEndsOn] = useState(''); const [themeSaved, setThemeSaved] = useState(false);
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    document.title = 'Vertex — Admin';
+  useEffect(() => { document.title = 'Vertex Studio — Administration'; }, []);
+  const loadSummary = useCallback(async () => setSummary(await api<Summary>('/api/admin-center/summary')), []);
+  const loadUsers = useCallback(async (page: number, q: string, f: string) => {
+    const data = await api<{ users: UserRow[]; total: number }>(`/api/admin-center/users?page=${page}&pageSize=${PAGE_SIZE}&filter=${encodeURIComponent(f)}&q=${encodeURIComponent(q)}`);
+    setUsers(data.users); setUserTotal(data.total); setUserPage(page);
   }, []);
+  const loadThreads = useCallback(async () => setThreads((await api<{ threads: ThreadSummary[] }>('/api/web/admin/support/threads')).threads), []);
+  const loadNetrex = useCallback(async (q = '') => setNetrex((await api<{ users: UserRow[] }>('/api/admin-center/netrex?page=1&pageSize=50&filter=all&q=' + encodeURIComponent(q))).users), []);
+  const loadStaff = useCallback(async () => setStaff((await api<{ staff: StaffRow[] }>('/api/admin-center/staff')).staff), []);
+  const loadActivity = useCallback(async () => setActivity(await api('/api/admin-center/activity')), []);
+  const loadAudit = useCallback(async () => setAudit((await api<{ entries: AuditRow[] }>('/api/admin-center/audit-log?page=1&pageSize=50')).entries), []);
+  const loadThread = useCallback(async (id: string) => setMessages((await api<{ messages: ThreadMessage[] }>(`/api/web/admin/support/threads/${id}`)).messages), []);
 
-  const loadThreads = useCallback(async () => {
-    const d = await api<{ threads: ThreadSummary[] }>('/api/web/admin/support/threads');
-    setThreads(d.threads);
-    setLoaded(true);
-  }, []);
-
-  const loadMessages = useCallback(async (id: string) => {
-    const d = await api<{ messages: ThreadMessage[] }>(`/api/web/admin/support/threads/${id}`);
-    setMessages(d.messages);
-  }, []);
-
-  useEffect(() => {
-    if (account?.isAdmin) void loadThreads().catch(() => setLoaded(true));
-  }, [account?.isAdmin, loadThreads]);
-
-  // Poll: keep the inbox fresh (new user messages light the unread dot up).
   useEffect(() => {
     if (!account?.isAdmin) return;
-    const interval = setInterval(() => void loadThreads().catch(() => undefined), 15_000);
-    return () => clearInterval(interval);
+    void Promise.all([loadSummary(), loadUsers(1, '', 'active'), loadThreads(), loadNetrex(), loadStaff(), loadActivity(), loadAudit()]).catch(() => setError('No se pudieron cargar algunos datos de Vertex.'));
+  }, [account?.isAdmin, loadActivity, loadAudit, loadNetrex, loadStaff, loadSummary, loadThreads, loadUsers]);
+  useEffect(() => {
+    if (!account?.isAdmin || document.visibilityState !== 'visible') return;
+    const id = window.setInterval(() => { if (document.visibilityState === 'visible') void loadThreads().catch(() => undefined); }, 20_000);
+    return () => window.clearInterval(id);
   }, [account?.isAdmin, loadThreads]);
-
-  const openThread = (id: string) => {
-    setOpenId(id);
-    setReply('');
-    void loadMessages(id).catch(() => undefined);
-    // Opening marks it read for the admin side — refresh the list without it.
-    void loadThreads().catch(() => undefined);
-  };
-
-  // Auto-scroll to newest message in the open thread.
   useEffect(() => {
-    const el = scrollRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: reduced ? 'auto' : 'smooth' });
-  }, [messages, reduced]);
+    if (!account?.isAdmin || !activeThread || document.visibilityState !== 'visible') return;
+    const id = window.setInterval(() => { if (document.visibilityState === 'visible') void loadThread(activeThread).catch(() => undefined); }, 20_000);
+    return () => window.clearInterval(id);
+  }, [account?.isAdmin, activeThread, loadThread]);
 
-  // Poll the open conversation too, so admin sees the user's follow-ups.
-  useEffect(() => {
-    if (!account?.isAdmin || !openId) return;
-    const interval = setInterval(() => void loadMessages(openId).catch(() => undefined), 15_000);
-    return () => clearInterval(interval);
-  }, [account?.isAdmin, openId, loadMessages]);
+  if (authLoading) return <div className="min-h-screen bg-[#070907]" />;
+  if (!account?.isAdmin) return <Navigate to="/account" replace />;
 
-  const sendReply = async (e?: FormEvent) => {
-    e?.preventDefault();
-    const text = reply.trim();
-    if (!text || !openId || sending) return;
-    setSending(true);
-    setMessages((m) => [
-      ...m,
-      { id: `tmp-${Date.now()}`, author: 'admin', authorName: account?.username ?? 'Vertex', body: text, createdAt: Date.now() },
-    ]);
-    setReply('');
-    try {
-      await api(`/api/web/admin/support/threads/${openId}/reply`, { method: 'POST', body: { message: text } });
-      await loadMessages(openId);
-      await loadThreads();
-      setSavedId(openId);
-      setTimeout(() => setSavedId(null), 2500);
-    } catch {
-      /* message stays optimistic; next poll reconciles */
-    } finally {
-      setSending(false);
-    }
-  };
+  const spanish = document.documentElement.lang === 'es';
+  const labels: Record<Tab, string> = spanish
+    ? { overview: 'Resumen', users: 'Usuarios y nicknames', tickets: 'Soporte', netrex: 'Concesiones Netrex', suggestions: 'Sugerencias', news: 'Novedades', activity: 'Actividad', staff: 'Equipo y roles', appearance: 'Apariencia' }
+    : { overview: 'Overview', users: 'Users & usernames', tickets: 'Support', netrex: 'Netrex grants', suggestions: 'Suggestions', news: 'Newsroom', activity: 'Activity', staff: 'Team & roles', appearance: 'Appearance' };
+  const items: { id: Tab; icon: string }[] = [
+    { id: 'overview', icon: '◫' }, { id: 'users', icon: '◉' }, { id: 'tickets', icon: '◌' },
+    { id: 'netrex', icon: '◈' }, { id: 'suggestions', icon: '↗' }, { id: 'news', icon: '▤' }, { id: 'activity', icon: '◷' }, { id: 'staff', icon: '⬡' }, { id: 'appearance', icon: '✳' },
+  ];
+  const current = threads.find((thread) => thread.id === activeThread) ?? null;
+  const ticketUnread = threads.reduce((n, th) => n + (th.unread || 0), 0);
+  const pageCount = Math.max(1, Math.ceil(userTotal / PAGE_SIZE));
+  const stamp = (value: number | null) => value ? new Date(value).toLocaleString(spanish ? 'es-ES' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }) : (spanish ? 'Sin actividad' : 'No activity');
 
-  const toggleStatus = async (id: string, current: 'open' | 'closed' | string) => {
-    await api(`/api/web/admin/support/threads/${id}/status`, {
-      method: 'POST',
-      body: { status: current === 'open' ? 'closed' : 'open' },
-    });
-    void loadThreads();
-  };
+  const run = async (action: () => Promise<unknown>) => { setBusy(true); setError(''); try { await action(); } catch { setError(spanish ? 'La acción no se completó. Comprueba tus permisos e inténtalo de nuevo.' : 'The action did not complete. Check your permissions and try again.'); } finally { setBusy(false); } };
+  const openTicket = (id: string) => { setActiveThread(id); void loadThread(id).catch(() => setError('No se pudo abrir la conversación.')); void loadThreads(); };
+  const sendReply = async (event: FormEvent) => { event.preventDefault(); if (!activeThread || !reply.trim()) return; const body = reply.trim(); await run(async () => { await api(`/api/web/admin/support/threads/${activeThread}/reply`, { method: 'POST', body: { message: body } }); setReply(''); await Promise.all([loadThread(activeThread), loadThreads(), loadAudit()]); }); };
+  const setThreadStatus = async (status: 'open' | 'closed') => { if (!activeThread) return; await run(async () => { await api(`/api/web/admin/support/threads/${activeThread}/status`, { method: 'POST', body: { status } }); await Promise.all([loadThreads(), loadAudit()]); }); };
+  const changeRole = async (row: StaffRow, next: string) => { await run(async () => { if (next === 'none') await api(`/api/admin-center/staff/${row.userId}`, { method: 'DELETE' }); else if (row.role) await api(`/api/admin-center/staff/${row.userId}`, { method: 'PATCH', body: { role: next } }); else await api('/api/admin-center/staff', { method: 'POST', body: { userId: row.userId, role: next } }); await Promise.all([loadStaff(), loadSummary(), loadAudit()]); }); };
+  const searchUsers = (event: FormEvent) => { event.preventDefault(); void loadUsers(1, query, filter).catch(() => setError('No se pudo buscar usuarios.')); };
+  const loadCommunity = useCallback(async () => { const data = await api<{ suggestions: any[] }>('/api/admin/suggestions'); setSuggestions(data.suggestions); }, []);
+  const loadNews = useCallback(async () => { const data = await api<{ posts: any[] }>('/api/admin/news'); setNews(data.posts); }, []);
+  const loadTheme = useCallback(async () => { const data = await api<{ seasonal: { enabled: boolean; endsAt: number | null } }>('/api/settings/site-theme'); setSeasonalEnabled(data.seasonal.enabled); setSeasonalEndsOn(data.seasonal.endsAt ? new Date(data.seasonal.endsAt).toISOString().slice(0, 10) : ''); }, []);
+  const saveTheme = async (event: FormEvent) => { event.preventDefault(); const endsAt = seasonalEnabled && seasonalEndsOn ? new Date( seasonalEndsOn + 'T23:59:59').getTime() : null; await run(async () => { await api('/api/settings/site-theme', { method: 'PATCH', body: { enabled: seasonalEnabled, endsAt } }); await refreshPublicTheme(); setThemeSaved(true); window.setTimeout(() => setThemeSaved(false), 3500); await loadAudit(); }); };
+  useEffect(() => { if (account?.isAdmin && tab === 'appearance') void loadTheme().catch(() => setError(spanish ? 'No se pudo cargar la apariencia.' : 'Appearance settings could not be loaded.')); }, [account?.isAdmin, tab, loadTheme]);
+  useEffect(() => { if (!account?.isAdmin) return; if (tab === 'suggestions') void loadCommunity().catch(() => setError('No se pudieron cargar las sugerencias.')); if (tab === 'news') void loadNews().catch(() => setError('No se pudieron cargar las novedades.')); }, [account?.isAdmin, tab, loadCommunity, loadNews]);
+  const searchNetrexUser = async (event: FormEvent) => { event.preventDefault(); try { const data = await api<{ users: UserRow[] }>(`/api/admin-center/users?page=1&pageSize=10&filter=all&q=${encodeURIComponent(netrexQuery)}`); setNetrexTarget(data.users[0] ?? null); if (!data.users.length) setError(spanish ? 'No se encontró la cuenta.' : 'No account found.'); } catch { setError(spanish ? 'No se pudo buscar la cuenta.' : 'User lookup failed.'); } };
+  const grantNetrex = async (permanent = false) => { if (!netrexTarget || grantReason.trim().length < 3) return; const durationDays = Number(grantDays); if (!permanent && (!Number.isFinite(durationDays) || durationDays < 1 || durationDays > 3650)) return; const message = spanish ? `¿Conceder Netrex a @${netrexTarget.username}${permanent ? ' de forma permanente' : ` durante ${durationDays} días`}?` : `Grant Netrex to @${netrexTarget.username}${permanent ? ' permanently' : ` for ${durationDays} days`}?`; if (!window.confirm(message)) return; await run(async () => { await api(`/api/admin-center/users/${netrexTarget.id}/netrex`, { method: 'POST', body: { permanent, durationDays, reason: grantReason.trim() } }); setGrantReason(''); await Promise.all([loadNetrex(), loadAudit()]); }); };
+  const changeSuggestion = async (id: string, status: string) => { const reason = status === 'rejected' ? window.prompt(spanish ? 'Motivo de descarte (mínimo 3 caracteres)' : 'Reason for rejection (3+ characters)') : ''; if (status === 'rejected' && !reason) return; await run(async () => { await api(`/api/admin/suggestions/${id}`, { method: 'PATCH', body: { status, reason } }); await Promise.all([loadCommunity(), loadAudit()]); }); };
+  const replyToSuggestion = async (s: any) => { const officialReply = window.prompt(spanish ? 'Respuesta oficial para la persona autora' : 'Official reply to the author'); if (!officialReply?.trim()) return; await run(async () => { await api(`/api/admin/suggestions/${s.id}`, { method: 'PATCH', body: { officialReply } }); await Promise.all([loadCommunity(), loadAudit()]); }); };
+  const toggleFeaturedSuggestion = async (s: any) => { await run(async () => { await api(`/api/admin/suggestions/${s.id}`, { method: 'PATCH', body: { featured: !s.featured } }); await Promise.all([loadCommunity(), loadAudit()]); }); };
+  const removeSuggestion = async (s: any) => { if (!window.confirm(spanish ? `Ocultar y retirar “${s.title}” de la vista pública?` : `Remove “${s.title}” from public view?`)) return; const reason = window.prompt(spanish ? 'Motivo de moderación' : 'Moderation reason'); if (!reason?.trim()) return; await run(async () => { await api(`/api/admin/suggestions/${s.id}`, { method: 'PATCH', body: { remove: true, reason } }); await Promise.all([loadCommunity(), loadAudit()]); }); };
+  const saveNewsDraft = async (event: FormEvent) => { event.preventDefault(); const slug = draftSlug.trim() || draftTitle.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); const scheduledAt = scheduleLocal ? new Date(scheduleLocal).getTime() : null; await run(async () => { await api(editingNewsId ? `/api/admin/news/${editingNewsId}` : '/api/admin/news', { method: editingNewsId ? 'PUT' : 'POST', body: { slug, title: draftTitle, summary: draftSummary, content: draftContent, category: 'behind-the-scenes', status: scheduledAt ? 'scheduled' : editingNewsId ? editingNewsStatus : 'draft', scheduledAt } }); setDraftTitle(''); setDraftSlug(''); setDraftSummary(''); setDraftContent(''); setScheduleLocal(''); setEditingNewsId(''); setEditingNewsStatus('draft'); await Promise.all([loadNews(), loadAudit()]); }); };
+  const editNews = (item: any) => { setEditingNewsId(item.id); setEditingNewsStatus(item.status); setDraftTitle(item.title); setDraftSlug(item.slug); setDraftSummary(item.summary); setDraftContent(item.content); setScheduleLocal(item.status === 'scheduled' && item.scheduledAt ? new Date(item.scheduledAt).toISOString().slice(0,16) : ''); };
 
-  const fmt = (ms: number) =>
-    new Date(ms).toLocaleString(lang === 'es' ? 'es-ES' : 'en-US', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    });
+  const panelTitle: Record<Tab, string> = { overview: spanish ? 'El pulso de Vertex' : 'Vertex at a glance', users: spanish ? 'Identidades registradas' : 'Registered identities', tickets: spanish ? 'Conversaciones de soporte' : 'Support conversations', netrex: spanish ? 'Concesiones personales' : 'Personal grants', suggestions: spanish ? 'Vertex Escucha' : 'Vertex Listens', news: spanish ? 'Novedades oficiales' : 'Official newsroom', activity: spanish ? 'Actividad reciente' : 'Recent activity', staff: spanish ? 'Permisos del equipo' : 'Team permissions', appearance: spanish ? 'Apariencia de Vertex' : 'Vertex appearance' };
+  const Metric = ({ label, value, note }: { label: string; value: number | string; note: string }) => <div className="rounded-2xl border border-white/[.08] bg-white/[.025] p-4"><p className="font-mono text-[9px] uppercase tracking-[.16em] text-[#858d81]">{label}</p><p className="mt-3 font-display text-3xl tracking-tight text-[#eff3e9]">{value}</p><p className="mt-1 text-[11px] text-[#818a7d]">{note}</p></div>;
 
-  if (loading) return <main className="min-h-screen" />;
-
-  // Route guard: non-admins never see the inbox — they are bounced (logged
-  // out → /login preserving the return path; logged in → back where they came).
-  if (!account || !account.isAdmin) {
-    const from = location.state?.from ?? '/';
-    return <Navigate to={account ? from : '/login'} state={{ from: location.pathname }} replace />;
-  }
-
-  const openThreadData = threads.find((th) => th.id === openId) ?? null;
-
-  return (
-    <main className="relative min-h-screen">
-      <div className="mx-auto max-w-3xl px-6 pt-40 pb-28">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, ease: EASE_PREMIUM }}
-        >
-          <span className="section-label block">{t.account.adminLabel}</span>
-          <h1 className="mt-4 font-display text-4xl leading-[1.05] tracking-tight text-ink-50 md:text-5xl">
-            <LanguageTransition>{t.account.adminTitle}</LanguageTransition>
-          </h1>
-        </motion.div>
-
-        {/* ── Thread list ── */}
-        <div className="mt-12">
-          {loaded && threads.length === 0 && (
-            <p className="text-sm text-ink-500">
-              <LanguageTransition>{t.account.adminEmpty}</LanguageTransition>
-            </p>
-          )}
-
-          {threads.map((th, i) => (
-            <motion.button
-              key={th.id}
-              type="button"
-              onClick={() => openThread(th.id)}
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: '-40px' }}
-              transition={{ duration: 0.6, delay: Math.min(i * 0.05, 0.2), ease: EASE_PREMIUM }}
-              className={`block w-full border-b border-white/[0.06] py-5 text-left transition-colors hover:bg-white/[0.02] ${
-                th.id === openId ? 'bg-white/[0.03]' : ''
-              }`}
-            >
-              <div className="flex flex-wrap items-center gap-3">
-                {/* unread dot */}
-                {th.unread > 0 ? (
-                  <span className="relative flex h-2 w-2 shrink-0">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#57f287] opacity-60" />
-                    <span className="relative inline-flex h-2 w-2 rounded-full bg-[#57f287]" />
-                  </span>
-                ) : (
-                  <span className="h-2 w-2 shrink-0 rounded-full bg-ink-700" />
-                )}
-                <span className={`text-sm ${th.unread > 0 ? 'text-ink-50' : 'text-ink-200'}`}>{th.subject}</span>
-                <span
-                  className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] ${
-                    th.status === 'answered'
-                      ? 'border-[#57f287]/40 bg-[#57f287]/10 text-[#57f287]'
-                      : 'border-ink-50/15 bg-ink-50/[0.04] text-ink-400'
-                  }`}
-                >
-                  {th.status === 'answered' ? t.account.statusAnswered : t.account.statusNew}
-                </span>
-                {th.unread > 0 && (
-                  <span className="rounded-full bg-[#57f287] px-2 py-0.5 font-mono text-[10px] text-ink-950">
-                    {th.unread}
-                  </span>
-                )}
-                <span className="font-mono text-[11px] text-ink-600">{fmt(th.lastMessageAt)}</span>
-              </div>
-
-              <p className="mt-2 font-mono text-xs text-ink-500">
-                {t.account.from} @{th.username}
-                {th.category ? ` · ${th.category}` : ''}
-              </p>
-              {th.lastMessage && (
-                <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-ink-400">
-                  <span className={th.lastMessage.author === 'admin' ? 'text-[#57f287]/80' : ''}>
-                    {th.lastMessage.author === 'admin' ? '↳ ' : ''}
-                  </span>
-                  {th.lastMessage.body}
-                </p>
-              )}
-            </motion.button>
-          ))}
-        </div>
-
-        {/* ── Open thread conversation ── */}
-        {openThreadData && (
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, ease: EASE_PREMIUM }}
-            className="mt-10 rounded-2xl border border-white/10 bg-ink-900/30 p-6"
-          >
-            <div className="flex flex-wrap items-center gap-3 border-b border-white/10 pb-4">
-              <span className="font-display text-lg tracking-tight text-ink-50">{openThreadData.subject}</span>
-              <span className="font-mono text-xs text-ink-500">@{openThreadData.username}</span>
-              <button
-                type="button"
-                onClick={() => void toggleStatus(openThreadData.id, openThreadData.status)}
-                className="ml-auto rounded-full border border-ink-50/10 px-4 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-ink-400 transition-all hover:border-ink-50/25 hover:text-ink-100"
-              >
-                {openThreadData.status === 'open' ? t.account.closeThread : t.account.reopenThread}
-              </button>
-              <button
-                type="button"
-                onClick={() => setOpenId(null)}
-                className="rounded-full p-1.5 text-ink-500 transition-colors hover:bg-white/5 hover:text-ink-100"
-                aria-label={t.chat.closeAria}
-              >
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
-            {/* conversation bubbles */}
-            <div ref={scrollRef} className="chat-scroll mt-5 flex max-h-[400px] flex-col gap-3 overflow-y-auto pr-1">
-              {messages.map((m) =>
-                m.author === 'user' ? (
-                  <motion.div
-                    key={m.id}
-                    initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.25, ease: BUBBLE_EASE }}
-                    className="flex justify-end"
-                  >
-                    <div className="max-w-[80%] rounded-2xl rounded-br-sm border border-white/15 bg-white/[0.06] px-4 py-2.5 text-sm leading-relaxed text-ink-100">
-                      {m.body}
-                    </div>
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key={m.id}
-                    initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.25, ease: BUBBLE_EASE }}
-                    className="flex items-end gap-2"
-                  >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-ink-950">
-                      <span className="scale-[0.22] origin-center">
-                        <RobotMascot size={64} />
-                      </span>
-                    </span>
-                    <div className="max-w-[80%] rounded-2xl rounded-bl-sm border border-[#57f287]/25 bg-[#57f287]/15 px-4 py-2.5 text-sm leading-relaxed text-ink-50">
-                      {m.body}
-                    </div>
-                  </motion.div>
-                ),
-              )}
-            </div>
-
-            {/* inline reply */}
-            <form onSubmit={sendReply} className="mt-5">
-              <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] py-1 pl-4 pr-1 transition-colors focus-within:border-[#57f287]/50 focus-within:ring-1 focus-within:ring-[#57f287]/30">
-                <input
-                  type="text"
-                  value={reply}
-                  maxLength={5000}
-                  onChange={(e) => setReply(e.target.value)}
-                  onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      void sendReply();
-                    }
-                  }}
-                  placeholder={t.account.replyPlaceholder}
-                  className="min-w-0 flex-1 bg-transparent py-2 text-sm text-ink-50 placeholder:text-ink-600 outline-none"
-                />
-                <button
-                  type="submit"
-                  aria-label={t.account.replySend}
-                  disabled={!reply.trim() || sending}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#57f287] text-ink-950 transition-opacity disabled:opacity-30"
-                >
-                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M13 6l6 6-6 6" />
-                  </svg>
-                </button>
-              </div>
-              {savedId === openThreadData.id && (
-                <p className="mt-2 font-mono text-[11px] text-ink-400">{t.account.replySaved}</p>
-              )}
-            </form>
-          </motion.div>
-        )}
+  return <div className="vertex-studio min-h-screen bg-[#070907] text-[#eef1eb]">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[246px] flex-col border-r border-white/[.08] bg-[#090c09] px-4 py-5 lg:flex">
+      <Link to="/" className="flex items-center gap-3 px-2"><span className="grid h-9 w-9 place-items-center rounded-xl border border-[#f2a28b]/25 bg-[#f2a28b]/[.07] font-display text-[#f2a28b]">V</span><span><b className="block font-display tracking-[.12em]">VERTEX</b><small className="mt-0.5 block font-mono text-[8px] uppercase tracking-[.2em] text-[#848d80]">Studio · Admin</small></span></Link>
+      <p className="mb-2 mt-12 px-3 font-mono text-[9px] uppercase tracking-[.18em] text-[#697267]">WORKSPACE</p>
+      <nav className="space-y-1">{items.map(({ id, icon: Icon }) => <button key={id} type="button" onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[13px] transition ${tab === id ? 'bg-[#f2a28b]/[.09] text-[#ffc2ad]' : 'text-[#949d90] hover:bg-white/[.04] hover:text-white'}`}><span aria-hidden="true" className="w-4 text-center">{Icon}</span><span>{labels[id]}</span>{id === 'tickets' && ticketUnread > 0 && <span className="ml-auto h-2 w-2 rounded-full bg-[#f2a28b]" />}</button>)}</nav>
+      <div className="mt-auto border-t border-white/[.08] pt-4"><Link to="/account" className="flex items-center gap-3 rounded-xl p-3 hover:bg-white/[.04]"><span className="grid h-9 w-9 place-items-center rounded-full bg-white/[.06] text-sm">{account.username[0]?.toUpperCase()}</span><span className="min-w-0"><b className="block truncate text-xs">@{account.username}</b><small className="mt-1 block text-[10px] text-[#828b7e]">{account.staffRole || 'administrator'}</small></span><span className="ml-auto rotate-180 text-[#788174]">←</span></Link></div>
+    </aside>
+    <main className="min-h-screen lg:ml-[246px]">
+      <header className="sticky top-0 z-20 border-b border-white/[.07] bg-[#070907]/90 px-4 py-3 backdrop-blur-xl sm:px-7"><div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><Link to="/account" aria-label={spanish ? 'Volver a la cuenta' : 'Back to account'} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[.09] text-[#adb4a9] hover:bg-white/[.04]"><span aria-hidden="true">←</span></Link><div className="min-w-0"><p className="truncate font-mono text-[9px] uppercase tracking-[.16em] text-[#838d7f]">VERTEX STUDIO / {labels[tab]}</p><h1 className="mt-0.5 truncate font-display text-lg tracking-tight sm:text-xl">{panelTitle[tab]}</h1></div></div><div className="flex items-center gap-2"><span className="hidden items-center gap-1.5 rounded-full border border-[#f2a28b]/20 bg-[#f2a28b]/[.05] px-3 py-1.5 font-mono text-[9px] uppercase tracking-wider text-[#ffc2ad] sm:inline-flex"><span aria-hidden="true">✦</span>{account.staffRole || 'administrator'}</span><Link to="/" className="grid h-9 w-9 place-items-center rounded-xl border border-white/[.09] text-[#aeb6aa] hover:bg-white/[.04]" aria-label={spanish ? 'Inicio' : 'Home'}><span aria-hidden="true">↗</span></Link></div></div><nav className="mx-auto mt-3 flex max-w-[1440px] gap-1 overflow-x-auto lg:hidden">{items.map(({ id, icon: Icon }) => <button key={id} onClick={() => setTab(id)} className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-[11px] ${tab === id ? 'bg-[#f2a28b]/10 text-[#ffc2ad]' : 'text-[#929b8f]'}`}><span aria-hidden="true">{Icon}</span>{labels[id]}</button>)}</nav></header>
+      <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-7 sm:py-8">
+        {error && <div role="alert" className="mb-5 flex items-center justify-between rounded-xl border border-red-300/15 bg-red-300/[.05] px-4 py-3 text-sm text-red-100"><span>{error}</span><button onClick={() => setError('')} aria-label="Dismiss"><span aria-hidden="true">×</span></button></div>}
+        {tab === 'overview' && <><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{summary ? <><Metric label={spanish ? 'Identidades reservadas' : 'Reserved identities'} value={summary.totalUsers} note={spanish ? `+${summary.newUsers7d} en 7 días` : `+${summary.newUsers7d} in 7 days`} /><Metric label={spanish ? 'Conectados ahora' : 'Online now'} value={summary.onlineUsers} note={spanish ? 'Sesiones activas' : 'Active sessions'} /><Metric label="NETREX" value={summary.netrexActive} note={`${summary.netrexPermanent} ${spanish ? 'permanentes' : 'permanent'}`} /><Metric label={spanish ? 'Comunidades' : 'Spaces'} value={summary.spacesCount} note={spanish ? `${summary.staffCount} personas con rol` : `${summary.staffCount} staff members`} /></> : <div className="text-sm text-[#8e978b]">{spanish ? 'Cargando datos reales…' : 'Loading live data…'}</div>}</div><section className="mt-8 grid gap-5 xl:grid-cols-[1.25fr_.75fr]"><div className="rounded-2xl border border-white/[.08] bg-white/[.02] p-5"><div className="flex items-center justify-between"><div><p className="font-mono text-[9px] uppercase tracking-[.16em] text-[#7d8879]">LIVE</p><h2 className="mt-1 font-display text-xl">{spanish ? 'Cola de soporte' : 'Support queue'}</h2></div><button onClick={() => setTab('tickets')} className="text-xs text-[#ffc2ad]">{spanish ? 'Ver bandeja' : 'Open inbox'} →</button></div><div className="mt-5 divide-y divide-white/[.06]">{threads.slice(0, 5).map((th) => <button key={th.id} onClick={() => { setTab('tickets'); openTicket(th.id); }} className="flex w-full items-center gap-3 py-3 text-left"><span className={`h-2 w-2 shrink-0 rounded-full ${th.status === 'open' ? 'bg-[#f2a28b]' : 'bg-[#555e52]'}`} /><span className="min-w-0 flex-1 truncate text-sm">{th.subject}</span><span className="text-xs text-[#838c80]">@{th.username}</span>{th.unread > 0 && <span className="rounded-full bg-[#f2a28b] px-2 py-0.5 text-[9px] font-semibold text-[#111]">{th.unread}</span>}</button>)}</div>{threads.length === 0 && <p className="mt-5 text-sm text-[#858e82]">{spanish ? 'No hay conversaciones de soporte.' : 'No support conversations yet.'}</p>}</div><div className="rounded-2xl border border-white/[.08] bg-white/[.02] p-5"><p className="font-mono text-[9px] uppercase tracking-[.16em] text-[#7d8879]">{spanish ? 'SISTEMA' : 'SYSTEM'}</p><h2 className="mt-1 font-display text-xl">{spanish ? 'Estado de gestión' : 'Management status'}</h2><dl className="mt-5 space-y-3 text-sm"><div className="flex justify-between gap-3"><dt className="text-[#969f92]">{spanish ? 'Nuevas cuentas · 30 d' : 'New accounts · 30d'}</dt><dd>{summary?.newUsers30d ?? '—'}</dd></div><div className="flex justify-between gap-3"><dt className="text-[#969f92]">{spanish ? 'Cuentas suspendidas' : 'Suspended accounts'}</dt><dd>{summary?.bannedUsers ?? '—'}</dd></div><div className="flex justify-between gap-3"><dt className="text-[#969f92]">{spanish ? 'Tickets abiertos' : 'Open tickets'}</dt><dd>{threads.filter((th) => th.status === 'open').length}</dd></div></dl><button onClick={() => setTab('activity')} className="mt-5 inline-flex items-center gap-2 text-xs text-[#ffc2ad]">{spanish ? 'Ver actividad' : 'Review activity'} ↗</button></div></section></>}
+        {tab === 'users' && <section className="rounded-2xl border border-white/[.08] bg-white/[.02] p-4 sm:p-5"><form onSubmit={searchUsers} className="flex flex-col gap-3 sm:flex-row"><label className="relative flex-1"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7b8578]">⌕</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={spanish ? 'Buscar nickname, nombre o ID' : 'Search username, name or ID'} className="w-full rounded-xl border border-white/10 bg-black/20 py-3 pl-10 pr-3 text-sm outline-none focus:border-[#f2a28b]/30" /></label><select value={filter} onChange={(e) => { setFilter(e.target.value); void loadUsers(1, query, e.target.value); }} className="rounded-xl border border-white/10 bg-[#111510] px-4 py-3 text-xs text-[#d1d8cc]">{[['active', spanish ? 'Activas' : 'Active'], ['all', spanish ? 'Todas' : 'All'], ['staff', spanish ? 'Personal' : 'Staff'], ['netrex', 'Netrex'], ['banned', spanish ? 'Suspendidas' : 'Suspended'], ['deleted', spanish ? 'Eliminadas' : 'Deleted']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><button className="rounded-xl bg-[#f2a28b] px-5 py-3 text-xs font-semibold text-[#11150d]">{spanish ? 'Buscar' : 'Search'}</button></form><div className="mt-5 overflow-x-auto"><table className="w-full min-w-[690px] text-left"><thead><tr className="border-b border-white/[.08] font-mono text-[9px] uppercase tracking-wider text-[#778174]"><th className="pb-3">{spanish ? 'Nickname' : 'Username'}</th><th className="pb-3">{spanish ? 'Estado' : 'Status'}</th><th className="pb-3">{spanish ? 'Rol' : 'Role'}</th><th className="pb-3">Netrex</th><th className="pb-3">{spanish ? 'Alta' : 'Joined'}</th></tr></thead><tbody>{users.map((u) => <tr key={u.id} className="border-b border-white/[.05] text-xs"><td className="py-3"><b className="text-[#e7ebe3]">@{u.username}</b>{u.displayName && <small className="ml-2 text-[#80897d]">{u.displayName}</small>}</td><td className="py-3 text-[#aeb6a9]">{u.isDeleted ? (spanish ? 'Eliminada' : 'Deleted') : u.status || 'offline'}</td><td className="py-3 text-[#b8c0b3]">{u.staffRole || (u.isAdmin ? 'administrator' : '—')}</td><td className="py-3 text-[#b8c0b3]">{u.netrexState}</td><td className="py-3 text-[#818a7e]">{stamp(u.createdAt)}</td></tr>)}</tbody></table>{users.length === 0 && <p className="py-8 text-center text-sm text-[#929b8f]">{spanish ? 'No se encontraron cuentas.' : 'No accounts found.'}</p>}</div><div className="mt-4 flex items-center justify-between text-xs text-[#8d9689]"><span>{userTotal} {spanish ? 'resultados' : 'results'}</span><div className="flex gap-2"><button disabled={userPage <= 1} onClick={() => void loadUsers(userPage - 1, query, filter)} className="rounded-lg border border-white/10 px-3 py-2 disabled:opacity-40">←</button><span className="px-2 py-2">{userPage} / {pageCount}</span><button disabled={userPage >= pageCount} onClick={() => void loadUsers(userPage + 1, query, filter)} className="rounded-lg border border-white/10 px-3 py-2 disabled:opacity-40">→</button></div></div></section>}
+        {tab === 'tickets' && <div className="grid min-h-[650px] overflow-hidden rounded-2xl border border-white/[.08] bg-[#0b0e0b] lg:grid-cols-[320px_minmax(0,1fr)]"><aside className="border-b border-white/[.08] lg:border-b-0 lg:border-r"><div className="flex items-center justify-between border-b border-white/[.07] px-4 py-4"><div><p className="font-mono text-[9px] uppercase tracking-wider text-[#778174]">INBOX</p><h2 className="mt-1 font-display text-lg">{threads.length} {spanish ? 'conversaciones' : 'conversations'}</h2></div><span className="rounded-full bg-[#f2a28b]/10 px-2.5 py-1 text-[10px] text-[#f2a28b]">{ticketUnread} {spanish ? 'nuevos' : 'unread'}</span></div><div className="max-h-[560px] overflow-y-auto">{threads.map((th) => <button key={th.id} onClick={() => openTicket(th.id)} className={`w-full border-b border-white/[.05] px-4 py-4 text-left ${activeThread === th.id ? 'bg-[#f2a28b]/[.05]' : 'hover:bg-white/[.025]'}`}><div className="flex items-center justify-between gap-2"><span className="truncate text-xs font-medium">{th.subject}</span><span className={`shrink-0 rounded-full px-2 py-1 font-mono text-[8px] uppercase ${th.status === 'open' ? 'bg-[#f2a28b]/10 text-[#f2a28b]' : 'bg-white/[.06] text-[#858e82]'}`}>{th.status}</span></div><p className="mt-2 truncate text-[11px] text-[#858e82]">@{th.username} · {th.category}</p><p className="mt-2 line-clamp-2 text-[11px] leading-5 text-[#aeb5aa]">{th.lastMessage?.body}</p></button>)}</div></aside><section className="flex min-h-[540px] flex-col">{current ? <><div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[.07] px-4 py-4 sm:px-5"><div><h2 className="font-display text-lg">{current.subject}</h2><p className="mt-1 text-[11px] text-[#858e82]">@{current.username} · {current.category} · {current.status}</p></div><button disabled={busy} onClick={() => void setThreadStatus(current.status === 'open' ? 'closed' : 'open')} className="rounded-full border border-white/10 px-4 py-2 text-[10px] uppercase tracking-wider text-[#c9d0c4] hover:bg-white/[.04] disabled:opacity-50">{current.status === 'open' ? (spanish ? 'Cerrar conversación' : 'Close conversation') : (spanish ? 'Reabrir' : 'Reopen')}</button></div><div className="flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">{messages.map((m) => <article key={m.id} className={`max-w-[84%] rounded-2xl p-3 ${m.author === 'admin' ? 'ml-auto border border-[#f2a28b]/15 bg-[#f2a28b]/[.05]' : 'border border-white/[.07] bg-white/[.025]'}`}><p className="mb-1 flex justify-between gap-4 text-[10px] text-[#a0a99b]"><b>{m.authorName || m.author}</b><time>{stamp(m.createdAt)}</time></p><p className="whitespace-pre-wrap text-sm leading-6 text-[#e2e8dd]">{m.body}</p></article>)}</div><form onSubmit={sendReply} className="border-t border-white/[.07] p-4"><textarea value={reply} onChange={(e) => setReply(e.target.value)} maxLength={5000} rows={3} placeholder={spanish ? 'Escribe una respuesta…' : 'Write a reply…'} className="w-full resize-y rounded-xl border border-white/10 bg-black/20 p-3 text-sm outline-none focus:border-[#f2a28b]/30" /><button disabled={!reply.trim() || busy} className="mt-2 rounded-full bg-[#f2a28b] px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wide text-[#11150d] disabled:opacity-40">{spanish ? 'Enviar respuesta' : 'Send reply'}</button></form></> : <div className="grid flex-1 place-items-center p-8 text-center text-sm text-[#858e82]">{spanish ? 'Selecciona una conversación para consultar su historial.' : 'Select a conversation to view its history.'}</div>}</section></div>}
+        {tab === 'netrex' && <div className="space-y-5"><section className="rounded-2xl border border-[#f2a28b]/15 bg-[#f2a28b]/[.025] p-4 sm:p-5"><p className="font-mono text-[9px] uppercase tracking-wider text-[#f2a28b]">NETREX · ADMINISTRACIÓN</p><h2 className="mt-2 font-display text-xl">{spanish ? 'Conceder acceso manual' : 'Grant manual access'}</h2><p className="mt-2 text-xs leading-5 text-[#aeb6a9]">{spanish ? 'Esta acción independiente no modifica compras ni suscripciones externas.' : 'This separate grant does not change purchases or external subscriptions.'}</p><form onSubmit={searchNetrexUser} className="mt-4 flex gap-2"><input value={netrexQuery} onChange={e => setNetrexQuery(e.target.value)} placeholder={spanish ? 'Buscar username exacto o parcial' : 'Search username'} className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/20 px-3 py-3 text-sm"/><button className="rounded-xl border border-white/15 px-4 text-xs">{spanish ? 'Buscar' : 'Find'}</button></form>{netrexTarget && <div className="mt-4 border-t border-white/10 pt-4"><b className="text-sm">@{netrexTarget.username}</b><p className="mt-1 text-[11px] text-[#8f998b]">{spanish ? 'Estado actual' : 'Current status'}: {netrexTarget.netrexState}</p><div className="mt-3 flex flex-wrap gap-2">{['7','30','90','365'].map(days => <button key={days} type="button" onClick={() => setGrantDays(days)} className={`rounded-full border px-3 py-1.5 text-[10px] ${grantDays === days ? 'border-[#f2a28b]/40 text-[#d9f9b9]' : 'border-white/10 text-[#aab2a6]'}`}>{days} {spanish ? 'días' : 'days'}</button>)}<input aria-label={spanish ? 'Duración personalizada en días' : 'Custom duration in days'} type="number" min="1" max="3650" value={grantDays} onChange={e => setGrantDays(e.target.value)} className="w-24 rounded-full border border-white/10 bg-black/20 px-3 py-1.5 text-xs"/></div><label className="mt-4 block text-xs text-[#b8c0b3]">{spanish ? 'Motivo obligatorio' : 'Required reason'}<textarea value={grantReason} onChange={e => setGrantReason(e.target.value)} minLength={3} maxLength={1000} rows={2} className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 p-3 text-sm"/></label><div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={grantReason.trim().length < 3 || busy} onClick={() => void grantNetrex()} className="rounded-full bg-[#f2a28b] px-4 py-2.5 text-[10px] font-semibold text-[#11150d] disabled:opacity-40">{spanish ? 'Conceder duración' : 'Grant duration'}</button><button type="button" disabled={grantReason.trim().length < 3 || busy} onClick={() => void grantNetrex(true)} className="rounded-full border border-white/15 px-4 py-2.5 text-[10px] text-white disabled:opacity-40">{spanish ? 'Permanente' : 'Permanent'}</button><button type="button" disabled={busy || netrexTarget.netrexState === 'none'} onClick={() => { const reason = window.prompt(spanish ? 'Motivo para retirar la concesión' : 'Reason for revoking the grant'); if (reason && reason.trim().length >= 3 && window.confirm(spanish ? 'Retirar solo la concesión manual. ¿Continuar?' : 'Revoke manual grant only. Continue?')) void run(async () => { await api(`/api/admin-center/users/${netrexTarget.id}/netrex/revoke`, { method: 'POST', body: { reason } }); await Promise.all([loadNetrex(), loadAudit()]); }); }} className="rounded-full border border-red-300/20 px-4 py-2.5 text-[10px] text-red-200 disabled:opacity-40">{spanish ? 'Retirar concesión' : 'Revoke grant'}</button></div></div>}</section><section className="rounded-2xl border border-white/[.08] bg-white/[.02] p-4 sm:p-5"><div className="flex items-center justify-between"><div><p className="font-mono text-[9px] uppercase tracking-wider text-[#778174]">NETREX</p><h2 className="mt-1 font-display text-xl">{netrex.length} {spanish ? 'concesiones manuales' : 'manual grants'}</h2></div><span className="text-xs text-[#828b7f]">{summary?.netrexActive ?? 0} {spanish ? 'activos en total' : 'active total'}</span></div><div className="mt-5 divide-y divide-white/[.06]">{netrex.map((u) => <div key={u.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><b className="text-sm">@{u.username}</b><p className="mt-1 text-[11px] text-[#828b7f]">{u.netrexState}{u.netrexExpiresAt ? ` · ${spanish ? 'termina' : 'ends'} ${stamp(u.netrexExpiresAt)}` : ''}</p></div><span className="rounded-full border border-white/[.08] px-3 py-1 font-mono text-[9px] uppercase text-[#b8c0b3]">{u.netrexState}</span></div>)}</div></section></div>}
+        {tab === 'suggestions' && <section className="rounded-2xl border border-white/[.08] bg-white/[.02] p-5"><p className="font-mono text-[9px] uppercase tracking-wider text-[#f2a28b]">COMMUNITY / MODERATION</p><h2 className="mt-2 font-display text-xl">{spanish ? 'Cola de sugerencias' : 'Suggestion queue'}</h2><div className="mt-4 divide-y divide-white/[.06]">{suggestions.map((s) => <article key={s.id} className="py-4"><p className="font-mono text-[9px] uppercase text-[#91a081]">{s.category} · {s.status} · @{s.username || 'deleted'}</p><h3 className="mt-2 font-display text-lg">{s.title}</h3><p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-[#b8c0b3]">{s.text}</p><div className="mt-3 flex flex-wrap gap-2">{['published','studying','accepted','planned','in_progress','implemented'].map((state) => <button key={state} onClick={() => void changeSuggestion(s.id,state)} className="rounded-full border border-white/10 px-2.5 py-1.5 text-[9px] hover:border-[#f2a28b]/30">{state}</button>)}<button onClick={() => void changeSuggestion(s.id,'rejected')} className="rounded-full border border-red-300/15 px-2.5 py-1.5 text-[9px] text-red-200">{spanish ? 'Descartar' : 'Reject'}</button><button onClick={() => void replyToSuggestion(s)} className="rounded-full border border-white/10 px-2.5 py-1.5 text-[9px] text-[#ffc2ad]">{spanish ? 'Responder' : 'Reply'}</button><button onClick={() => void toggleFeaturedSuggestion(s)} className="rounded-full border border-white/10 px-2.5 py-1.5 text-[9px] text-[#ffc2ad]">{s.featured ? (spanish ? 'Quitar destacado' : 'Unfeature') : (spanish ? 'Destacar' : 'Feature')}</button><button onClick={() => void removeSuggestion(s)} className="rounded-full border border-red-300/15 px-2.5 py-1.5 text-[9px] text-red-200">{spanish ? 'Retirar contenido' : 'Remove content'}</button></div></article>)}{suggestions.length === 0 && <p className="py-10 text-sm text-[#98a192]">{spanish ? 'No hay sugerencias pendientes.' : 'No suggestions to review.'}</p>}</div></section>}
+        {tab === 'news' && <div className="grid gap-5 xl:grid-cols-[.8fr_1.2fr]"><form onSubmit={saveNewsDraft} className="h-fit rounded-2xl border border-white/[.08] bg-white/[.02] p-5"><p className="font-mono text-[9px] uppercase tracking-wider text-[#f2a28b]">EDITORIAL</p><h2 className="mt-2 font-display text-xl">{spanish ? 'Nuevo borrador' : 'New draft'}</h2><p className="mt-2 text-xs leading-5 text-[#9fa89c]">{spanish ? 'Crear guarda como borrador; publicar es una acción separada.' : 'Create saves a draft; publishing is a separate action.'}</p><input required minLength={5} maxLength={160} value={draftTitle} onChange={e => setDraftTitle(e.target.value)} placeholder={spanish ? 'Título' : 'Title'} className="mt-4 w-full rounded-xl border border-white/10 bg-black/20 px-3 py-3 text-sm"/><input value={draftSlug} onChange={e => setDraftSlug(e.target.value)} placeholder="url-slug" className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 px-3 py-3 text-xs"/><textarea required minLength={20} maxLength={500} value={draftSummary} onChange={e => setDraftSummary(e.target.value)} placeholder={spanish ? 'Resumen' : 'Summary'} rows={3} className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 p-3 text-sm"/><textarea required maxLength={30000} value={draftContent} onChange={e => setDraftContent(e.target.value)} placeholder={spanish ? 'Contenido confirmado' : 'Confirmed content'} rows={7} className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 p-3 text-sm"/><label className="mt-3 block text-[10px] text-[#aeb6a9]">{spanish ? 'Programar publicación (opcional)' : 'Schedule publication (optional)'}<input type="datetime-local" value={scheduleLocal} onChange={e => setScheduleLocal(e.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 px-3 py-3 text-xs"/></label><button disabled={busy} className="mt-3 rounded-full bg-[#f2a28b] px-4 py-2.5 text-[10px] font-semibold text-[#11150d]">{editingNewsId ? (spanish ? 'Guardar cambios' : 'Save changes') : scheduleLocal ? (spanish ? 'Programar' : 'Schedule') : (spanish ? 'Guardar borrador' : 'Save draft')}</button>{editingNewsId && <button type="button" onClick={() => {setEditingNewsId('');setDraftTitle('');setDraftSlug('');setDraftSummary('');setDraftContent('');setScheduleLocal('');}} className="ml-3 text-xs text-[#aeb6a9]">{spanish ? 'Cancelar edición' : 'Cancel editing'}</button>}</form><section className="rounded-2xl border border-white/[.08] bg-white/[.02] p-5"><h2 className="font-display text-xl">{spanish ? 'Publicaciones y estado' : 'Posts and status'}</h2><div className="mt-4 divide-y divide-white/[.06]">{news.map((item) => <article key={item.id} className="py-4"><p className="font-mono text-[9px] uppercase text-[#8d9987]">{item.status} · {item.category}</p><h3 className="mt-1 font-display text-lg">{item.title}</h3><p className="mt-1 text-xs leading-5 text-[#aeb6a9]">{item.summary}</p><div className="mt-3 flex gap-2"><span className="rounded-full border border-white/10 px-2.5 py-1 text-[9px]">{item.slug}</span><button onClick={() => editNews(item)} className="rounded-full border border-white/10 px-3 py-1 text-[9px] text-[#c5ccc1]">{spanish ? 'Editar' : 'Edit'}</button>{['draft','scheduled'].includes(item.status) && <button onClick={() => void run(async () => { await api(`/api/admin/news/${item.id}`, { method: 'PUT', body: { status: 'published' } }); await Promise.all([loadNews(), loadAudit()]); })} className="rounded-full border border-[#f2a28b]/20 px-3 py-1 text-[9px] text-[#ffc2ad]">{spanish ? 'Publicar' : 'Publish'}</button>}{item.status === 'published' && <button onClick={() => void run(async () => { await api(`/api/admin/news/${item.id}`, { method: 'PUT', body: { status: 'retired' } }); await Promise.all([loadNews(), loadAudit()]); })} className="rounded-full border border-red-300/15 px-3 py-1 text-[9px] text-red-200">{spanish ? 'Retirar' : 'Retire'}</button>}</div></article>)}</div></section></div>}
+        {tab === 'activity' && <div className="grid gap-5 xl:grid-cols-2"><section className="rounded-2xl border border-white/[.08] bg-white/[.02] p-5"><p className="font-mono text-[9px] uppercase tracking-wider text-[#778174]">LIVE</p><h2 className="mt-1 font-display text-xl">{spanish ? 'Actividad de usuarios' : 'User activity'}</h2>{[...(activity?.online ?? []), ...(activity?.recentActive ?? [])].slice(0, 30).map((u) => <div key={u.userId} className="flex items-center justify-between gap-3 border-b border-white/[.05] py-3 text-xs"><span>@{u.username}</span><span className="text-[#818a7e]">{u.isOnline ? (spanish ? 'En línea' : 'Online') : stamp(u.lastSeenAt)}</span></div>)}</section><section className="rounded-2xl border border-white/[.08] bg-white/[.02] p-5"><p className="font-mono text-[9px] uppercase tracking-wider text-[#778174]">AUDIT LOG</p><h2 className="mt-1 font-display text-xl">{spanish ? 'Acciones administrativas' : 'Administrative actions'}</h2>{audit.slice(0, 50).map((entry) => <div key={entry.id} className="border-b border-white/[.05] py-3"><p className="text-xs text-[#d8dfd3]">{entry.action} <span className="text-[#9ca497]">→ {entry.targetType || 'record'} {entry.targetId || ''}</span></p><p className="mt-1 text-[10px] text-[#818a7e]">{entry.actorUsername || 'Vertex'} · {stamp(entry.createdAt)}</p></div>)}</section></div>}
+        {tab === 'appearance' && <section className="grid gap-6 xl:grid-cols-[1fr_.85fr]"><form onSubmit={saveTheme} className="rounded-2xl border border-white/[.09] bg-white/[.025] p-5 sm:p-7"><p className="font-mono text-[9px] uppercase tracking-[.18em] text-[#f2a28b]">VERTEX / APARIENCIA</p><h2 className="mt-3 font-display text-2xl">{spanish ? 'Edición navideña' : 'Christmas Edition'}</h2><p className="mt-2 max-w-xl text-sm leading-6 text-[#c5c0ce]">{spanish ? 'Añade adornos discretos a la interfaz y las mascotas. No cambia funciones de Vertex ni crea una lluvia de partículas.' : 'Add quiet seasonal details to the interface and mascots. This does not change Vertex features or add falling particles.'}</p><label className="mt-7 flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 bg-black/10 p-4"><input type="checkbox" checked={seasonalEnabled} onChange={(e) => setSeasonalEnabled(e.target.checked)} className="mt-1 h-4 w-4 accent-[#f2a28b]"/><span><b className="block text-sm">{spanish ? 'Activar decoración navideña' : 'Enable Christmas decorations'}</b><small className="mt-1 block text-xs leading-5 text-[#aaa4b4]">{spanish ? 'La decoración se apaga automáticamente al terminar la fecha elegida.' : 'Decorations switch off automatically after the selected date.'}</small></span></label><label className="mt-4 block text-xs font-medium text-[#d8d3df]">{spanish ? 'Último día visible' : 'Final day shown'}<input type="date" required={seasonalEnabled} value={seasonalEndsOn} min={new Date().toISOString().slice(0,10)} onChange={(e) => setSeasonalEndsOn(e.target.value)} className="mt-2 block w-full max-w-xs rounded-xl border border-white/10 bg-black/20 px-3 py-3 text-sm text-white"/></label><div className="mt-5 flex flex-wrap items-center gap-3"><button disabled={busy || (seasonalEnabled && !seasonalEndsOn)} className="rounded-full bg-[#f2a28b] px-5 py-3 text-xs font-semibold text-[#201e2b] disabled:opacity-40">{busy ? (spanish ? 'Guardando…' : 'Saving…') : (spanish ? 'Guardar apariencia' : 'Save appearance')}</button>{themeSaved && <span role="status" className="text-xs text-emerald-300">{spanish ? 'Cambios guardados' : 'Changes saved'}</span>}</div></form><aside className="rounded-2xl border border-white/[.09] bg-[#292633] p-5 sm:p-7"><p className="font-mono text-[9px] uppercase tracking-[.18em] text-[#a9a4b2]">{spanish ? 'VISTA PREVIA' : 'PREVIEW'}</p><div className="mt-5 overflow-hidden rounded-xl border border-white/10 bg-[#201e2b]"><div className="flex items-center justify-between border-b border-white/10 px-4 py-3"><span className="font-display text-sm">vertex</span><span className="text-xs text-[#c5c0ce]">La quedada del viernes</span><span className="h-2 w-2 rounded-full bg-[#f2a28b]"/></div><div className="flex items-center gap-3 px-4 py-5">{(['rolo','mimi','toto','nori','luma'] as const).map((name) => <span key={name} data-vertex-mascot={name} className="friend friend--md"><img className="friend-art" src={'/friends/' + name + '.webp'} alt=""/></span>)}</div><div className="mx-4 mb-4 rounded-lg border border-white/10 bg-white/[.04] px-3 py-3 text-xs text-[#d8d3df]">{spanish ? 'La comunidad ya está en la sala de voz' : 'The community is in voice'}</div></div><p className="mt-4 text-xs leading-5 text-[#aaa4b4]">{spanish ? 'La vista previa comparte los mismos adornos ligeros que la web.' : 'The preview uses the same lightweight ornaments as the website.'}</p></aside></section>}
+        {tab === 'staff' && <section className="rounded-2xl border border-white/[.08] bg-white/[.02] p-4 sm:p-5"><p className="font-mono text-[9px] uppercase tracking-wider text-[#778174]">ACCESS CONTROL</p><h2 className="mt-1 font-display text-xl">{spanish ? 'Personal y permisos' : 'Staff and permissions'}</h2><p className="mt-2 text-xs leading-5 text-[#969f92]">{spanish ? 'Los cambios de rol se autorizan en el servidor y se registran en el audit log.' : 'Role changes are authorized by the server and recorded in the audit log.'}</p><div className="mt-5 divide-y divide-white/[.06]">{staff.map((member) => <div key={member.userId} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><b className="text-sm">@{member.username}</b><p className="mt-1 text-[10px] text-[#828b7f]">{member.grantedByUsername ? `${spanish ? 'Asignado por' : 'Assigned by'} @${member.grantedByUsername}` : (member.role === 'owner' ? 'Owner' : 'Legacy administrator')}</p></div>{summary?.viewer.canManageStaff && member.role !== 'owner' ? <select disabled={busy} value={member.role} onChange={(e) => void changeRole(member, e.target.value)} className="rounded-lg border border-white/10 bg-[#111510] px-3 py-2 text-xs">{ROLES.map((role) => <option value={role} key={role}>{role}</option>)}<option value="none">{spanish ? 'Quitar rol' : 'Remove role'}</option></select> : <span className="rounded-full border border-[#f2a28b]/15 px-3 py-1 text-[10px] text-[#ffc2ad]">{member.role}</span>}</div>)}</div></section>}
       </div>
     </main>
-  );
+  </div>;
 }

@@ -54,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAccount(data.account);
       setUnreadResponses(data.support.unreadResponses);
     } catch {
-      // Token expired/revoked — clear the stale session.
+      // Session expired/revoked — clear stale client-side state.
       setToken(null);
       setAccount(null);
       setUnreadResponses(0);
@@ -88,18 +88,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshUnread]);
 
   const login = useCallback(async (username: string, password: string) => {
-    const data = await api<{ token: string; account: WebAccount }>('/api/web/session', {
+    const data = await api<{ account: WebAccount }>('/api/web/session', {
       method: 'POST',
       body: { username, password },
     });
-    setToken(data.token);
     setAccount(data.account);
     await refresh();
     // Prime the unread count right away so the badge/popup react on login.
     await refreshUnread();
   }, [refresh, refreshUnread]);
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    try { await api('/api/web/session', { method: 'DELETE' }); } catch { /* clear local UI even if the network is unavailable */ }
     setToken(null);
     setAccount(null);
     setUnreadResponses(0);

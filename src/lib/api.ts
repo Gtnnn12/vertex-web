@@ -9,24 +9,33 @@
 export const VERTEX_API_BASE: string =
   ((import.meta as unknown as { env?: Record<string, string> }).env?.VITE_VERTEX_API as
     | string
-    | undefined) ?? 'http://127.0.0.1:3005';
+    | undefined) ?? ((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV ? 'http://127.0.0.1:3005' : '');
 
-const TOKEN_KEY = 'vertex-web-token';
+const LEGACY_TOKEN_KEY = 'vertex-web-token';
+const CSRF_COOKIE = 'vertex_web_csrf';
 
-export function getToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
+function readCsrfCookie(): string | null {
+  if (typeof document === 'undefined') return null;
+  const entry = document.cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${CSRF_COOKIE}=`));
+  return entry ? decodeURIComponent(entry.slice(CSRF_COOKIE.length + 1)) : null;
 }
 
-export function setToken(token: string | null): void {
+export function getToken(): string | null {
+  // The web portal no longer keeps bearer credentials in browser storage.
+  // This marker only tells UI code that the companion HttpOnly cookie exists.
   try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(LEGACY_TOKEN_KEY);
   } catch {
-    /* private mode — session stays in memory only */
+    /* private mode */
+  }
+  return readCsrfCookie() ? 'http-only-session' : null;
+}
+
+export function setToken(_token: string | null): void {
+  try {
+    localStorage.removeItem(LEGACY_TOKEN_KEY);
+  } catch {
+    /* private mode */
   }
 }
 
@@ -39,20 +48,29 @@ export class ApiError extends Error {
 }
 
 interface ApiOptions {
-  method?: 'GET' | 'POST';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
+  signal?: AbortSignal;
+  /** Skip the browser session token for public endpoints (for example FAQ chat). */
+  authenticated?: boolean;
+  /** Mark a first-party web auth request so the API can issue an HttpOnly cookie. */
+  webSession?: boolean;
 }
 
 export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   const headers: Record<string, string> = {};
-  const token = getToken();
-  if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (opts.webSession) headers['X-Vertex-Web-Client'] = '1';
+  const csrf = opts.method && !['GET', 'HEAD'].includes(opts.method) ? readCsrfCookie() : null;
+  if (csrf) headers['X-CSRF-Token'] = csrf;
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
 
+  if (!VERTEX_API_BASE) throw new ApiError('Vertex API is not configured for this deployment.', 0);
   const res = await fetch(`${VERTEX_API_BASE}${path}`, {
     method: opts.method ?? 'GET',
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    signal: opts.signal,
+    credentials: 'include',
   });
 
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
@@ -77,6 +95,7 @@ export interface WebAccount {
   username: string;
   displayName: string | null;
   email: string | null;
+  emailVerified: boolean;
   createdAt: number | null;
   isAdmin: boolean;
   /** 'owner' | administrator-grade role or null for regular users (UI only). */

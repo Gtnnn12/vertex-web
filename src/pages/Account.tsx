@@ -1,154 +1,71 @@
-import { useEffect } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { useI18n, LanguageTransition } from '@/i18n';
+import { useI18n } from '@/i18n';
 import { useAuth } from '@/lib/auth';
+import { api } from '@/lib/api';
+import { AuthShell } from '@/components/layout/AuthShell';
 import { EASE_PREMIUM } from '@/lib/motion';
+
+type Section = 'profile' | 'security' | 'subscription' | 'tickets';
 
 export default function AccountPage() {
   const { t, lang } = useI18n();
-  const { account, unreadResponses, loading, logout } = useAuth();
+  const { account, unreadResponses, loading, logout, refresh } = useAuth();
+  const [section, setSection] = useState<Section>('profile');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [linkEmail, setLinkEmail] = useState('');
+  useEffect(() => { document.title = 'Vertex — Account'; }, []);
 
-  useEffect(() => {
-    document.title = 'Vertex — Account';
-  }, []);
+  if (loading) return <AuthShell><main className="w-full max-w-5xl"><div className="h-[520px] animate-pulse rounded-[30px] border border-white/10 bg-[#111411]" /></main></AuthShell>;
+  if (!account) return <AuthShell><main className="w-full max-w-3xl"><section className="grid overflow-hidden rounded-[28px] border border-white/10 bg-[#292633]/95 shadow-[0_30px_90px_rgba(0,0,0,.24)] sm:grid-cols-[.8fr_1.2fr]"><aside className="relative grid min-h-[190px] place-items-center overflow-hidden border-b border-white/[.08] bg-[radial-gradient(ellipse_at_50%_70%,rgba(242,162,139,.12),transparent_60%),#24222e] p-5 sm:min-h-[330px] sm:border-b-0 sm:border-r"><div className="absolute h-36 w-36 rounded-full border border-[#f2a28b]/15 sm:h-48 sm:w-48"/><div className="relative flex items-end gap-1 sm:gap-2">{(['rolo','mimi','luma'] as const).map((name) => <span key={name} data-vertex-mascot={name} className="friend friend--md"><img className="friend-art" src={'/friends/' + name + '.webp'} alt=""/></span>)}</div><span className="absolute bottom-4 font-mono text-[9px] uppercase tracking-[.18em] text-[#c6c1ce]">VERTEX / CUENTA</span></aside><div className="p-7 sm:p-10"><p className="font-mono text-[9px] uppercase tracking-[.18em] text-[#f2a28b]">{lang === 'es' ? 'TU ESPACIO' : 'YOUR SPACE'}</p><h1 className="mt-3 font-display text-3xl leading-tight tracking-[-.05em] text-[#f5f2fa]">{lang === 'es' ? 'Tu cuenta, tu lugar en Vertex.' : 'Your account, your place in Vertex.'}</h1><p className="mt-3 text-sm leading-6 text-[#c6c1ce]">{t.account.protectedMessage}</p><div className="mt-7 flex flex-wrap gap-3"><Link to="/login" className="inline-flex h-12 items-center gap-6 rounded-full bg-[#f2a28b] px-5 font-mono text-[11px] font-semibold uppercase tracking-[.08em] text-[#171b12]">{t.account.protectedCta}<span>↗</span></Link><Link to="/register" className="inline-flex h-12 items-center rounded-full border border-white/15 px-5 text-xs font-medium text-[#eeeaf2] transition hover:border-[#f2a28b]/50">{lang === 'es' ? 'Reservar mi nombre' : 'Reserve your name'}</Link></div><p className="mt-6 border-t border-white/[.08] pt-4 text-xs leading-5 text-[#aaa4b4]">{lang === 'es' ? 'La misma identidad Vertex para la web y la aplicación.' : 'One Vertex identity for the website and app.'}</p></div></section></main></AuthShell>;
 
-  if (loading) {
-    return <main className="min-h-screen" />;
-  }
+  const copy = lang === 'es'
+    ? { eyebrow: 'TU ESPACIO', title: 'Cuenta personal', lead: 'Tu identidad Vertex y los ajustes que la protegen.', profile: 'Perfil', security: 'Seguridad', subscription: 'Netrex', tickets: 'Soporte', signOut: 'Cerrar sesión', details: 'Identidad', username: 'Nickname', display: 'Nombre visible', email: 'Correo', joined: 'En Vertex desde', access: 'Acceso de administración', openStudio: 'Abrir Vertex Studio', securityTitle: 'Protege tu cuenta', securityText: 'Cambia tu contraseña con tu credencial actual. La nueva se aplicará a la app y a la web.', current: 'Contraseña actual', next: 'Nueva contraseña', confirm: 'Confirmar contraseña', change: 'Actualizar contraseña', changed: 'Contraseña actualizada. Las otras sesiones deberán volver a iniciar sesión.', mismatch: 'Las contraseñas nuevas no coinciden.', tooShort: 'Usa al menos 8 caracteres.', error: 'No se pudo actualizar. Comprueba tu contraseña actual.', subscriptionTitle: 'Suscripción personal', active: 'Ventajas activas', none: 'Sin suscripción activa', plan: 'Plan', until: 'Válida hasta', review: 'Consulta las ventajas y el estado de los productos en Netrex.', openNetrex: 'Ver Netrex', ticketsTitle: 'Tus conversaciones con soporte', ticketsLead: 'Consulta respuestas y continúa una conversación desde el centro de ayuda.', openTickets: 'Ir a Mis tickets', admin: 'Personal autorizado' }
+    : { eyebrow: 'YOUR SPACE', title: 'Personal account', lead: 'Your Vertex identity and the settings that protect it.', profile: 'Profile', security: 'Security', subscription: 'Netrex', tickets: 'Support', signOut: 'Sign out', details: 'Identity', username: 'Username', display: 'Display name', email: 'Email', joined: 'On Vertex since', access: 'Administration access', openStudio: 'Open Vertex Studio', securityTitle: 'Protect your account', securityText: 'Change your password with your current credential. It applies to the app and website.', current: 'Current password', next: 'New password', confirm: 'Confirm password', change: 'Update password', changed: 'Password updated. Other sessions must sign in again.', mismatch: 'The new passwords do not match.', tooShort: 'Use at least 8 characters.', error: 'Could not update. Check your current password.', subscriptionTitle: 'Personal subscription', active: 'Active benefits', none: 'No active subscription', plan: 'Plan', until: 'Valid until', review: 'Review product status and confirmed details on Netrex.', openNetrex: 'Explore Netrex', ticketsTitle: 'Your support conversations', ticketsLead: 'Review replies and continue a conversation in the help center.', openTickets: 'Go to My tickets', admin: 'Authorized staff' };
 
-  if (!account) {
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-6 text-center">
-        <p className="text-ink-400">
-          <LanguageTransition>{t.account.protectedMessage}</LanguageTransition>
-        </p>
-        <Link
-          to="/login"
-          className="rounded-full bg-ink-0 px-6 py-2.5 font-mono text-sm uppercase tracking-[0.06em] text-ink-950 transition-all hover:bg-ink-100"
-        >
-          {t.account.protectedCta}
-        </Link>
-      </main>
-    );
-  }
-
-  const rows: { label: string; value: React.ReactNode }[] = [
-    {
-      label: t.account.username,
-      value: (
-        <span className="inline-flex items-center gap-2">
-          {account.displayName ? `${account.displayName} (@${account.username})` : `@${account.username}`}
-          {account.staffRole === 'owner' && (
-            <span className="rounded-full border border-[#57f287]/40 bg-[#57f287]/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-[#57f287]">
-              {t.account.ownerBadge}
-            </span>
-          )}
-        </span>
-      ),
-    },
-    {
-      label: t.account.email,
-      value: account.email ?? <span className="text-ink-600">{t.account.noEmail}</span>,
-    },
-    {
-      label: t.account.plan,
-      value: account.netrex.active ? (
-        <span>
-          {t.account.planActive}
-          {account.netrex.plan ? ` — ${account.netrex.plan}` : ''}
-          {account.netrex.until
-            ? ` · ${t.account.planUntil} ${new Date(account.netrex.until).toLocaleDateString(lang === 'es' ? 'es-ES' : 'en-US')}`
-            : ''}
-        </span>
-      ) : (
-        <span className="text-ink-600">{t.account.planNone}</span>
-      ),
-    },
-    {
-      label: t.account.memberSince,
-      value: new Date(account.createdAt ?? Date.now()).toLocaleDateString(lang === 'es' ? 'es-ES' : 'en-US', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      }),
-    },
+  const navigation: { id: Section; icon: string; label: string; badge?: number }[] = [
+    { id: 'profile', icon: '◉', label: copy.profile },
+    { id: 'security', icon: '⌑', label: copy.security },
+    { id: 'subscription', icon: '◈', label: copy.subscription },
+    { id: 'tickets', icon: '◌', label: copy.tickets, badge: unreadResponses },
   ];
 
-  return (
-    <main className="relative min-h-screen">
-      <div className="mx-auto max-w-2xl px-6 pt-40 pb-28">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, ease: EASE_PREMIUM }}
-        >
-          <span className="section-label block">{t.account.accountLabel}</span>
-          <h1 className="mt-4 font-display text-4xl leading-[1.05] tracking-tight text-ink-50 md:text-5xl">
-            <LanguageTransition>{t.account.accountTitle}</LanguageTransition>
-          </h1>
-        </motion.div>
+  const changePassword = async (event: FormEvent) => {
+    event.preventDefault(); setNotice('');
+    if (newPassword.length < 8) { setNotice(copy.tooShort); return; }
+    if (newPassword !== confirmPassword) { setNotice(copy.mismatch); return; }
+    setSaving(true);
+    try {
+      await api('/api/users/@me/change-password', { method: 'POST', body: { currentPassword, newPassword } });
+      setCurrentPassword(''); setNewPassword(''); setConfirmPassword(''); setNotice(copy.changed); await refresh();
+    } catch { setNotice(copy.error); } finally { setSaving(false); }
+  };
+  const submitEmail = async (event: FormEvent) => { event.preventDefault(); setNotice(''); setSaving(true); try { await api('/api/users/@me/email', { method: 'POST', body: { email: linkEmail, currentPassword } }); setNotice(lang === 'es' ? 'Enlace de verificación enviado si el servicio de correo está configurado. Confírmalo para vincular la cuenta.' : 'Verification link sent if email delivery is configured. Confirm it to link the account.'); setLinkEmail(''); } catch { setNotice(lang === 'es' ? 'No se pudo vincular. Comprueba la contraseña y la configuración de correo.' : 'Could not link email. Check the current password and email delivery setup.'); } finally { setSaving(false); } };
 
-        {unreadResponses > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.1, ease: EASE_PREMIUM }}
-            className="mt-8 flex items-center gap-3 rounded-lg border border-ink-50/10 bg-ink-50/[0.03] px-4 py-3"
-          >
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ink-50 opacity-60" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-ink-50" />
-            </span>
-            <span className="text-sm text-ink-200">
-              <LanguageTransition>{t.account.supportBadge}</LanguageTransition>
-            </span>
-          </motion.div>
-        )}
-
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, delay: 0.15, ease: EASE_PREMIUM }}
-          className="mt-10 border-y border-white/10"
-        >
-          {rows.map((row, i) => (
-            <div
-              key={i}
-              className="flex items-center justify-between gap-6 py-4 transition-colors hover:bg-white/[0.02]"
-            >
-              <span className="font-mono text-xs uppercase tracking-[0.15em] text-ink-500">
-                {row.label}
-              </span>
-              <span className="text-right text-sm text-ink-100">{row.value}</span>
-            </div>
-          ))}
-        </motion.div>
-
-        <div className="mt-8 flex flex-wrap items-center gap-4">
-          <a
-            href="https://aceptado.gumroad.com/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-11 items-center rounded-full bg-ink-0 px-6 font-mono text-xs uppercase tracking-[0.06em] text-ink-950 transition-all hover:bg-ink-100"
-          >
-            {t.account.manageSubscription}
-          </a>
-          <Link
-            to="/support"
-            className="inline-flex h-11 items-center rounded-full border border-ink-50/10 px-6 font-mono text-xs uppercase tracking-[0.06em] text-ink-100 transition-all hover:border-ink-50/25 hover:bg-ink-50/5"
-          >
-            {t.account.supportLabel}
-          </Link>
-          <button
-            type="button"
-            onClick={logout}
-            className="inline-flex h-11 items-center rounded-full px-4 font-mono text-xs uppercase tracking-[0.06em] text-ink-500 transition-colors hover:text-ink-100"
-          >
-            {t.account.signOut}
-          </button>
-        </div>
+  return <AuthShell><main className="w-full max-w-6xl">
+    <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .5, ease: EASE_PREMIUM }}>
+      <div className="mb-6 flex items-center justify-between gap-4"><div><span className="vertex-kicker">{copy.eyebrow}</span><h1 className="mt-2 font-display text-4xl tracking-[-.05em] text-[#f3f5ef] sm:text-5xl">{copy.title}</h1><p className="mt-2 text-sm text-[#9ba396]">{copy.lead}</p></div><Link to="/" className="hidden items-center gap-2 rounded-full border border-white/10 px-4 py-2 text-xs text-[#b8beb4] transition hover:border-white/25 sm:inline-flex"><span aria-hidden="true">↙</span>{lang === 'es' ? 'Volver al inicio' : 'Back to Vertex'}</Link></div>
+      <div className="grid overflow-hidden rounded-[26px] border border-white/[.1] bg-[#0b0e0b]/95 shadow-[0_35px_110px_rgba(0,0,0,.4)] md:grid-cols-[230px_minmax(0,1fr)]">
+        <aside className="border-b border-white/[.08] bg-white/[.018] p-3 md:border-b-0 md:border-r md:p-4">
+          <div className="flex gap-2 overflow-x-auto md:flex-col md:gap-1">
+            {navigation.map(({ id, icon: Icon, label, badge }) => <button key={id} type="button" onClick={() => { setSection(id); setNotice(''); }} aria-current={section === id ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-left text-sm transition ${section === id ? 'bg-[#f2a28b]/10 text-[#ffc2ad]' : 'text-[#9ca497] hover:bg-white/[.045] hover:text-white'}`}><span aria-hidden="true" className="w-4 text-center">{Icon}</span><span>{label}</span>{badge ? <span className="ml-auto grid min-h-5 min-w-5 place-items-center rounded-full bg-[#f2a28b] px-1 text-[10px] font-semibold text-[#11150d]">{badge}</span> : null}</button>)}
+          </div>
+          {account.isAdmin && <div className="mt-4 border-t border-white/[.08] pt-4"><p className="px-3 pb-2 font-mono text-[9px] uppercase tracking-[.16em] text-[#778071]">{copy.admin}</p><Link to="/admin" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-[#d2d7cd] transition hover:bg-white/[.045]"><span aria-hidden="true" className="w-4 text-center text-[#f2a28b]">⬡</span>Vertex Studio<span className="ml-auto">↗</span></Link></div>}
+          <button type="button" onClick={logout} className="mt-3 flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-[#a19a91] transition hover:bg-red-400/[.06] hover:text-red-200"><span aria-hidden="true" className="w-4 text-center">↪</span>{copy.signOut}</button>
+        </aside>
+        <section className="min-h-[520px] p-5 sm:p-8">
+          <div className="mb-7 flex items-center gap-4 border-b border-white/[.08] pb-6"><div className="grid h-14 w-14 place-items-center rounded-2xl border border-[#f2a28b]/20 bg-[#f2a28b]/[.07] font-display text-xl text-[#d9ffab]">{account.username.slice(0, 1).toUpperCase()}</div><div className="min-w-0"><p className="truncate font-display text-2xl text-[#f0f3ec]">{account.displayName || `@${account.username}`}</p><p className="mt-1 flex items-center gap-2 text-sm text-[#9ca397]">@{account.username}{account.staffRole === 'owner' && <span className="inline-flex items-center gap-1 rounded-full border border-[#f2a28b]/20 px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-[#f2a28b]"><span aria-hidden="true">✦</span>Owner</span>}</p></div></div>
+          {section === 'profile' && <div><p className="font-mono text-[10px] uppercase tracking-[.18em] text-[#7f887b]">{copy.details}</p><h2 className="mt-2 font-display text-2xl text-[#f0f3ec]">{copy.profile}</h2><div className="mt-5 grid gap-3 sm:grid-cols-2">{[[copy.username, `@${account.username}`], [copy.display, account.displayName || '—'], [copy.email, account.email ? `${account.email} · ${account.emailVerified ? (lang === 'es' ? 'verificado' : 'verified') : (lang === 'es' ? 'pendiente de verificación' : 'verification pending')}` : (lang === 'es' ? 'Sin vincular' : 'Not linked')], [copy.joined, account.createdAt ? new Date(account.createdAt).toLocaleDateString(lang === 'es' ? 'es-ES' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : '—']].map(([label, value]) => <div key={label} className="rounded-2xl border border-white/[.08] bg-white/[.025] p-4"><p className="font-mono text-[9px] uppercase tracking-[.14em] text-[#828b7e]">{label}</p><p className="mt-2 break-all text-sm text-[#e2e8dd]">{value}</p></div>)}</div></div>}
+          {section === 'security' && <div className="max-w-xl"><p className="font-mono text-[10px] uppercase tracking-[.18em] text-[#7f887b]">{copy.security}</p><h2 className="mt-2 font-display text-2xl text-[#f0f3ec]">{copy.securityTitle}</h2><p className="mt-2 text-sm leading-6 text-[#a8afa4]">{copy.securityText}</p><form onSubmit={changePassword} className="mt-6 space-y-4">{[[copy.current, currentPassword, setCurrentPassword], [copy.next, newPassword, setNewPassword], [copy.confirm, confirmPassword, setConfirmPassword]].map(([label, value, setter]) => <label key={label as string} className="block"><span className="mb-2 block text-xs text-[#c0c6bb]">{label as string}</span><input type="password" autoComplete={label === copy.current ? 'current-password' : 'new-password'} value={value as string} onChange={(e) => (setter as (v: string) => void)(e.target.value)} minLength={8} required className="w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none focus:border-[#f2a28b]/50" /></label>)}<button disabled={saving} className="rounded-full bg-[#f2a28b] px-5 py-3 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#171b12] disabled:opacity-50">{saving ? (lang === 'es' ? 'Guardando…' : 'Saving…') : copy.change}</button>{notice && <p role="status" className="text-sm text-[#ffc2ad]">{notice}</p>}</form><form onSubmit={submitEmail} className="mt-10 border-t border-white/[.08] pt-6"><h3 className="font-display text-xl">{lang === 'es' ? 'Correo de acceso' : 'Sign-in email'}</h3><p className="mt-2 text-xs leading-5 text-[#9ea79a]">{lang === 'es' ? 'Vincula o actualiza el correo de esta misma identidad. La dirección solo se aplica al confirmar el enlace.' : 'Link or change the email for this same identity. The address changes only after confirming its link.'}</p><label className="mt-4 block text-xs text-[#c0c6bb]">{lang === 'es' ? 'Correo electrónico' : 'Email address'}<input type="email" required maxLength={254} autoComplete="email" value={linkEmail} onChange={e => setLinkEmail(e.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white"/></label><button disabled={saving || !currentPassword} className="mt-3 rounded-full border border-[#f2a28b]/25 px-5 py-3 text-xs text-[#ffc2ad] disabled:opacity-40">{lang === 'es' ? 'Enviar verificación' : 'Send verification'}</button></form></div>}
+          {section === 'subscription' && <div><p className="font-mono text-[10px] uppercase tracking-[.18em] text-[#7f887b]">NETREX</p><h2 className="mt-2 font-display text-2xl text-[#f0f3ec]">{copy.subscriptionTitle}</h2><div className="mt-5 rounded-2xl border border-white/[.08] bg-white/[.025] p-5"><div className="flex items-center justify-between gap-4"><span className="text-sm text-[#dce2d7]">{account.netrex.active ? copy.active : copy.none}</span><span className={`rounded-full px-3 py-1 font-mono text-[9px] uppercase tracking-wider ${account.netrex.active ? 'bg-[#f2a28b]/10 text-[#f2a28b]' : 'bg-white/[.05] text-[#9ca497]'}`}>{account.netrex.active ? (lang === 'es' ? 'ACTIVA' : 'ACTIVE') : (lang === 'es' ? 'INACTIVA' : 'INACTIVE')}</span></div>{account.netrex.active && <p className="mt-3 text-sm text-[#aab2a6]">{copy.plan}: {account.netrex.plan || 'Netrex'}{account.netrex.until ? ` · ${copy.until} ${new Date(account.netrex.until).toLocaleDateString(lang === 'es' ? 'es-ES' : 'en-US')}` : ''}</p>}<p className="mt-3 text-xs leading-5 text-[#899286]">{copy.review}</p><Link to="/netrex" className="mt-5 inline-flex items-center gap-2 rounded-full border border-[#f2a28b]/25 px-4 py-2.5 text-xs text-[#d5f8b1] hover:bg-[#f2a28b]/[.06]">{copy.openNetrex}<span aria-hidden="true">↗</span></Link></div></div>}
+          {section === 'tickets' && <div><p className="font-mono text-[10px] uppercase tracking-[.18em] text-[#7f887b]">{copy.tickets}</p><h2 className="mt-2 font-display text-2xl text-[#f0f3ec]">{copy.ticketsTitle}</h2><p className="mt-2 max-w-lg text-sm leading-6 text-[#a8afa4]">{copy.ticketsLead}</p>{unreadResponses > 0 && <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#f2a28b]/[.08] px-3 py-1.5 text-xs text-[#d5f8b1]">{unreadResponses} {lang === 'es' ? 'respuesta(s) nueva(s)' : 'new reply/replies'}</p>}<div><Link to="/support" className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#f2a28b] px-5 py-3 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#171b12]">{copy.openTickets}<span aria-hidden="true">↗</span></Link></div></div>}
+        </section>
       </div>
-    </main>
-  );
+    </motion.div>
+  </main></AuthShell>;
 }

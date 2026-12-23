@@ -7,53 +7,72 @@ export interface FaqEntry {
 }
 
 /**
- * Single source of truth for the AI support widget. The backend mirrors this
- * bank verbatim (vertex/packages/server/src/routes/webChat.ts) so the Gemini
- * system prompt is grounded in exactly these answers — anything else gets the
- * fixed deflect-to-/support reply. Keep both copies in sync.
+ * Website support knowledge. The server mirrors this content; unknown or
+ * commercial questions must be handed to the real ticket inbox.
  */
 export const faq: FaqEntry[] = [
   {
     id: 'what-is-vertex',
     q_en: 'What is Vertex?',
     q_es: '¿Qué es Vertex?',
-    a_en: 'Vertex is a real-time communication app: voice, 4K video and screen sharing. It is open source and created by Gtnnn12.',
-    a_es: 'Vertex es una app de comunicación en tiempo real: voz, vídeo 4K y screen sharing. Es open source y la crea Gtnnn12.',
+    a_en: 'Vertex is free to download and use with its basic features. Optional premium subscriptions are available; no premium prices or launch dates are confirmed. Nickname reservations and animated server icons and banners are free.',
+    a_es: 'Vertex se puede descargar y utilizar gratis con sus funciones básicas. Las suscripciones premium son opcionales; no hay precios premium ni fechas de lanzamiento confirmados. Reservar un nick es gratis, igual que los iconos y banners animados de servidores.',
+  },
+  {
+    id: 'visual-identity',
+    q_en: 'What is Vertex\u2019s current visual identity?',
+    q_es: '¿Cuál es la identidad visual actual de Vertex?',
+    a_en: 'The current website identity uses a dark plum background, coral accents and five original community characters: Rolo, Mimi, Toto, Nori and Luma. Vertex Support features Luma as its guide. A seasonal Christmas decoration may appear temporarily; it does not change Vertex features.',
+    a_es: 'La identidad actual de la web combina un fondo oscuro ciruela, acentos coral y cinco personajes propios: Rolo, Mimi, Toto, Nori y Luma. Luma acompaña a quienes visitan Vertex Support. En temporada puede aparecer una decoración navideña temporal; no cambia las funciones de Vertex.',
   },
   {
     id: 'netrex-price',
     q_en: 'How much does Netrex cost?',
     q_es: '¿Cuánto cuesta Netrex?',
-    a_en: 'Netrex costs €4.99/month, €20 per 6 months or €40 per year, sold through Gumroad.',
-    a_es: 'Netrex cuesta 4,99 €/mes, 20 € cada 6 meses o 40 € al año, y se compra vía Gumroad.',
+    a_en: 'Premium subscriptions are optional. No premium prices or launch dates have been confirmed. Check official Vertex updates for confirmed information.',
+    a_es: 'Las suscripciones premium son opcionales. No se han confirmado precios ni fechas de lanzamiento premium. Consulta las novedades oficiales de Vertex para información confirmada.',
+  },
+  {
+    id: 'server-art-free',
+    q_en: 'Are animated server icons and banners free?',
+    q_es: '¿Los iconos y banners animados de servidores son gratis?',
+    a_en: 'Yes. Animated server icons and banners are free; they do not require VertServer.',
+    a_es: 'Sí. Los iconos y banners animados de servidores son gratis; no requieren VertServer.',
+  },
+  {
+    id: 'nickname-free',
+    q_en: 'Does reserving a nickname cost anything?',
+    q_es: '¿Cuesta algo reservar un nick?',
+    a_en: 'No. Reserving a Vertex nickname is free.',
+    a_es: 'No. Reservar un nick de Vertex es gratis.',
   },
   {
     id: 'netrex-includes',
     q_en: 'What does Netrex include?',
     q_es: '¿Qué incluye Netrex?',
-    a_en: 'Netrex includes exclusive themes and effects, a badge, priority support and early access.',
-    a_es: 'Netrex incluye temas y efectos exclusivos, insignia, soporte prioritario y acceso anticipado.',
+    a_en: 'Netrex benefits are being reviewed. For an account-specific question, contact the team through the support form.',
+    a_es: 'Las ventajas de Netrex se están revisando. Para una consulta sobre tu cuenta, contacta con el equipo mediante soporte.',
   },
   {
     id: 'beta-when',
     q_en: 'When does the beta launch?',
     q_es: '¿Cuándo sale la beta?',
-    a_en: 'The beta arrives in 2026, Windows first. It will be announced in the Updates section of this page.',
-    a_es: 'La beta llega en 2026, primero en Windows. Se anunciará en la sección Updates de esta página.',
+    a_en: 'There is no confirmed beta date in the published information. Check Updates for announcements.',
+    a_es: 'La información publicada no confirma una fecha de beta. Consulta Updates para ver anuncios.',
   },
   {
     id: 'join-beta',
     q_en: 'How do I join the beta?',
     q_es: '¿Cómo me uno a la beta?',
-    a_en: 'Right here: create your account, follow the Updates section and we will notify you through this site.',
-    a_es: 'Aquí mismo: crea tu cuenta, sigue la sección Updates y te avisaremos por la web.',
+    a_en: 'You can create your Vertex identity here. Reserving a nickname is free. A username reservation does not itself guarantee beta access or notifications.',
+    a_es: 'Puedes crear aquí tu identidad Vertex. Reservar un nick es gratis. La reserva no garantiza por sí sola acceso a la beta ni avisos.',
   },
   {
     id: 'vertex-free',
     q_en: 'Is Vertex free?',
     q_es: '¿Es gratis Vertex?',
-    a_en: 'Yes — the core of Vertex is free. Netrex is an optional add-on.',
-    a_es: 'Sí — lo esencial de Vertex es gratis. Netrex es un extra opcional.',
+    a_en: 'Vertex is free to download and use with its basic features. Premium subscriptions are optional. No premium prices are confirmed.',
+    a_es: 'Vertex se puede descargar y utilizar gratis con sus funciones básicas. Las suscripciones premium son opcionales. No hay precios premium confirmados.',
   },
   {
     id: 'report-bug',
@@ -66,30 +85,29 @@ export const faq: FaqEntry[] = [
     id: 'refund',
     q_en: 'Can I get a refund on Netrex?',
     q_es: '¿Puedo reembolsar Netrex?',
-    a_en: 'Yes, within 14 days. Manage it yourself at gumroad.com/library with the email you used to buy.',
-    a_es: 'Sí, dentro de 14 días. Gestiónalo tú mismo en gumroad.com/library con el email de compra.',
+    a_en: 'Refund terms depend on the purchase and current provider policy. Contact the team through support; do not share payment details in chat.',
+    a_es: 'Las devoluciones dependen de la compra y de las condiciones vigentes del proveedor. Contacta por soporte; no compartas datos de pago en el chat.',
   },
   {
     id: 'mobile',
     q_en: 'Will there be a mobile version?',
     q_es: '¿Habrá versión móvil?',
-    a_en: 'A mobile version is planned, with no date yet. It will be announced in Updates.',
-    a_es: 'La versión móvil está prevista, sin fecha todavía. Se anunciará en Updates.',
+    a_en: 'I can’t confirm a mobile release or date from the published information. Check Updates for confirmed plans.',
+    a_es: 'No puedo confirmar una versión móvil ni una fecha con la información publicada. Consulta Updates para ver planes confirmados.',
   },
   {
     id: 'who-makes',
     q_en: 'Who makes Vertex?',
     q_es: '¿Quién hace Vertex?',
-    a_en: 'Vertex is made by Gtnnn12, an indie developer (gtnnn12.github.io).',
-    a_es: 'Vertex lo hace Gtnnn12, desarrollador indie (gtnnn12.github.io).',
+    a_en: 'Vertex is created by Gtnnn12. More information is available from the GitHub link in the site footer.',
+    a_es: 'Vertex lo crea Gtnnn12. Encontrarás más información en el enlace de GitHub del pie de página.',
   },
 ];
 
 /** Suggestion chips shown above the input when the panel opens. */
 export const suggestedFaqIds = [
   'what-is-vertex',
-  'netrex-price',
-  'beta-when',
-  'report-bug',
   'vertex-free',
+  'nickname-free',
+  'server-art-free',
 ] as const;

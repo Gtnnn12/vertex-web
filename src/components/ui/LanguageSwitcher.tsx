@@ -7,7 +7,7 @@ export function LanguageSwitcher() {
   const { lang, setLang } = useI18n();
 
   return (
-    <div className="relative flex items-center gap-1 rounded-lg border border-ink-700/50 bg-ink-900/50 p-0.5">
+    <div className="language-switcher relative flex items-center gap-1 rounded-lg border p-0.5">
       {languages.map((l) => (
         <button
           key={l.code}

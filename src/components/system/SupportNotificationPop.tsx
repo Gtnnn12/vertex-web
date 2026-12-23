@@ -4,11 +4,11 @@ import { useI18n, LanguageTransition } from '@/i18n';
 import { useAuth } from '@/lib/auth';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { api } from '@/lib/api';
-import { RobotMascot } from '@/components/system/RobotMascot';
+import { VertexMascot } from '@/components/system/VertexMascot';
 
 /**
  * SupportNotificationPop — when the logged-in user has unread support
- * messages, a small robot pops up bottom-right from ANY page (home included):
+ * messages, a support character appears bottom-right from ANY page (home included):
  * it hops once + waves, next to a bubble ("New support message") and a
  * "View conversation" button. Clicking navigates to /support (which opens the
  * thread and marks it read) and also posts seen-all as a safety net.
@@ -55,7 +55,7 @@ export function SupportNotificationPop() {
             }}
             className="group relative cursor-pointer rounded-2xl border border-white/10 bg-[#0a0a0a]/95 p-4 pr-10 text-left shadow-2xl backdrop-blur transition-colors hover:border-white/20"
           >
-            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#57f287]">
+            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#f2a28b]">
               Vertex · {t.account.supportLabel}
             </span>
             <p className="mt-1 text-sm text-ink-100">
@@ -84,7 +84,7 @@ export function SupportNotificationPop() {
             </button>
           </div>
 
-          {/* mini robot: one hop + arm wave on entry (fade only if reduced) */}
+          {/* support character: one hop + arm wave on entry (fade only if reduced) */}
           <motion.button
             type="button"
             aria-label={t.account.popupCta}
@@ -96,7 +96,7 @@ export function SupportNotificationPop() {
             <span className="block rounded-full border border-white/10 bg-ink-950 p-1 shadow-xl">
               <span className="block overflow-hidden rounded-full">
                 <span className="block scale-[0.62] origin-center">
-                  <RobotMascot size={96} greet={!reduced} />
+                  <VertexMascot size={96} greet={!reduced} />
                 </span>
               </span>
             </span>

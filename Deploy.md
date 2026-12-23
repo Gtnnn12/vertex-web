@@ -1,67 +1,44 @@
-# Deploy del backend (Vertex API) para https://vertexpag.vercel.app
+## Preparación de Vertex Web para alojamiento público gratuito (sin desplegar)
 
-El backend es un **servidor Fastify con SQLite (better-sqlite3)**: NO puede correr
-en Vercel Functions (necesita proceso persistente + SQLite en disco). Desplégalo
-en una VM barata (Railway / Render / Fly.io / tu VPS). El frontend en Vercel ya
-está preparado para apuntar a la URL que elijas vía `VITE_VERTEX_API`.
+La propuesta local actual es Cloudflare Pages para los archivos estáticos y su Function `/api/*` como proxy same-origin hacia el Fastify existente. El backend se preparó para alojarse en Railway Free sobre un volumen persistente. El proxy conserva las cookies HttpOnly de primera parte, el esquema de identidad Vertex y el contrato que comparte con la aplicación.
 
-> **Repo a desplegar:** https://github.com/TheZwiss/backspace (rama `main`,
-> commit `prod: web origin allowlist...` o superior). El código del servidor
-> vive en `packages/server`.
+### Configuración del sitio Pages
 
-## Opción A — Railway (la más rápida)
+- Root directory: repositorio `vertexpag`.
+- Build command: `pnpm install --frozen-lockfile && pnpm build`.
+- Build output: `dist`.
+- El `wrangler.toml` declara la salida de Pages y `functions/api/[[path]].ts` envía las llamadas `/api/*` al backend.
+- Añadir la variable privada `VERTEX_BACKEND_ORIGIN` a Pages tras obtener el host del backend. No configurar `VITE_VERTEX_API`; producción usa `/api` en el mismo origen.
+- Añadir el hostname exacto resultante a `VERTEX_WEB_ORIGIN` y `CORS_ALLOWED_ORIGINS` del backend.
 
-1. Crea proyecto → **Deploy from GitHub repo** → elige `TheZwiss/backspace`, rama `main`.
-2. **Settings → Root Directory:** `packages/server`
-3. **Build Command:** `npm install && npm run build`
-4. **Start Command:** `npm run start`
-5. **Volume:** monta un volumen en `/data` (Railway: Settings → Volumes → mount path `/data`). SQLite persistirá en `/data/vertex.db`.
-6. **Networking → Generate Domain** → esa es tu `VITE_VERTEX_API` (ej. `https://xxx.up.railway.app`).
-7. Pega las env vars de la lista de abajo → Deploy.
-8. La primera vez que arranque crea/migra la BD sola (`ensureDefaults` + drizzle migrations). Si quieres partir de tus datos actuales: copia `E:\vertex\data\backspace.db` al volumen (`/data/vertex.db`) con `railway run` o `railway ssh` — **sin perder usuarios**.
-9. El owner se auto-promueve al boot si `OWNER_EMAIL` coincide con el email/username de tu cuenta (idempotente).
+### Configuración del backend
 
-## Opción B — Render
+- Usar el Dockerfile existente del repositorio `vertex` y `railway.json`.
+- Crear/adjuntar un volumen persistente en `/app/data` antes de iniciar la instancia.
+- Configurar `PERSISTENT_DATA_DIR=/app/data`, `DB_PATH=/app/data/VERTEX.db`, `UPLOAD_DIR=/app/data/uploads`, `BACKUP_DIR=/app/data/backups` y `REQUIRE_PERSISTENT_DATABASE=true`.
+- Mantener `REGISTRATION_OPEN=false` durante el despliegue. Mantener `ALLOW_EMAILLESS_REGISTRATION=false` para el servicio público, porque no hay correo transaccional autenticado.
+- Crear `JWT_SECRET` como secreto nuevo en el panel privado. No añadir secretos al repositorio, archivos de ejemplo o frontend.
+- La base, adjuntos, partes TUS, miniaturas y snapshots permanecen en la misma cuenta Vertex. No importar la base Dev ni la de instalación.
+- Crear Owner en la base vacía con `pnpm --filter @vertex/server account:bootstrap-owner` desde una terminal privada en la instancia. El script ahora admite SQLite únicamente cuando `REQUIRE_PERSISTENT_DATABASE=true` y la DB está bajo `PERSISTENT_DATA_DIR`; conserva la confirmación de contraseña oculta y rechaza cualquier base que no esté vacía. No promover ni copiar la cuenta Dev.
 
-- Web Service → repo `TheZwiss/backspace` → Root Directory `packages/server`
-- Build: `npm install && npm run build` · Start: `npm run start`
-- Disk: 1 GB montado en `/data` → `DB_PATH=/data/vertex.db`
-- Copia tu `backspace.db` al disco (Render Shell: `cp` desde un upload o `curl` de tu backup) y pon `DB_PATH=/data/vertex.db`.
+### Restricciones y bloqueos
 
-## Opción C — VPS (Docker)
+- Railway Free declara $5 de uso de recursos mensual, 0,5 GB de volumen, 10 GB de bucket y suspensión del servicio inactivo. Por tanto, es una opción de staging/arranque de bajo tráfico, no un servicio siempre activo con SLA. El volumen no es respaldo independiente; una pérdida del volumen también afectaría a los snapshots. Integrar y probar replicación externa gratuita antes de llamarlo resiliente ante desastres.
+- Cloudflare Pages Functions comparte el límite diario del plan Workers Free. Si se agota, las llamadas dinámicas dejan de estar disponibles aunque los assets estáticos sigan siendo públicos.
+- La arquitectura de Cloudflare Workers + D1 requeriría una conversión amplia del backend actual (SQLite síncrono, Fastify, native media processing y datastore TUS). No se cambia la identidad canónica ni se intenta esa migración en esta preparación.
+- No se ha iniciado sesión, creado ningún proyecto, desplegado el sitio ni modificado producción. Los pasos de panel necesitan al propietario y sus cuentas Vertex; cuando el servicio local supere la preparación, solicitaré acceso al panel solo para configurar el entorno de staging.
 
-El repo trae `Dockerfile`. `docker build -t vertex-api . && docker run -d -p 3005:3005 -v /srv/vertex/data:/data --env-file .env vertex-api`
+### Correo y alta pública
 
-## Env vars exactas para Vercel (frontend) y para el host del backend
+No se dispone de dominio propio ni acceso a DNS. Cloudflare Email Sending Free limita el destino a direcciones verificadas de la cuenta; los envíos a cualquier visitante requieren Workers Paid. Resend también limita su dominio de prueba al email del propietario. Mailrelay Free necesita un dominio que Vertex controle y su SMTP/API transaccional es un complemento de pago. Email Routing es entrada/reenvío, no un remitente transaccional arbitrario.
 
-### Vercel → Settings → Environment Variables (proyecto vertexpag)
+El registro debe permanecer cerrado hasta poder autenticar un dominio remitente y comprobar verificación y recuperación desde buzones externos reales. No existe una alternativa gratuita confirmada que reúna remitente confiable, entrega a cualquier visitante y recuperación segura sin dominio controlado.
 
-| Variable | Valor |
-|---|---|
-| `VITE_VERTEX_API` | URL pública del backend desplegado (ej. `https://vertex-api-production.up.railway.app` — **sin `/` final**) |
+### Comprobaciones antes de abrir el registro
 
-Eso es todo para el frontend. Después: **Redeploy**.
-
-### Backend (Railway/Render/VPS env vars)
-
-| Variable | Valor / nota |
-|---|---|
-| `JWT_SECRET` | **REQUERIDO** (mín. 32 chars). Genera uno nuevo: `openssl rand -hex 32`. Si lo reutilizas de dev, los tokens web siguen valiendo. |
-| `GOOGLE_API_KEY` | Tu key de Gemini (ya la tienes en `E:\vertex\.env`) |
-| `GEMINI_MODEL` | `gemini-3.6-flash` |
-| `OWNER_EMAIL` | El identificador de tu cuenta owner (zzz) para el bootstrap |
-| `DB_PATH` | `/data/vertex.db` (en el volumen persistente) |
-| `UPLOAD_DIR` | `/data/uploads` |
-| `WEB_EXTRA_ORIGINS` | Opcional. Extra origins separados por coma. `https://vertexpag.vercel.app` y localhost ya están hardcodeados en el allowlist. |
-| `PORT` | El que asigne la plataforma (Railway/Render lo inyectan) |
-| `HOST` | `0.0.0.0` |
-| `REGISTRATION_OPEN` | `true` |
-| `BACKUP_DISABLED` | `true` (recomendado en PaaS: evita writes fallidos de backup) |
-
-No requeridas para la web: `LIVEKIT_URL/API_KEY/API_SECRET` (solo si vas a usar llamadas desde el deploy), `DOMAIN`, `PUBLIC_ORIGIN`.
-
-## CORS ya configurado (código)
-
-- `packages/server/src/routes/web.ts` → `webOriginAllowed()` incluye `https://vertexpag.vercel.app` + todos los localhost de dev + `WEB_EXTRA_ORIGINS`.
-- `packages/server/src/routes/webChat.ts` (`POST /api/chat`) → mismo allowlist.
-- `src/index.ts` → `@fastify/cors` con `origin: true, credentials: true` para el resto de rutas.
+1. Owner inicia sesión en Railway y Cloudflare bajo las cuentas Vertex, sin seleccionar recursos de Gastroverse ni añadir método de pago.
+2. Desplegar backend de staging con la base aislada vacía, volumen adjunto y registro cerrado.
+3. Conectar un Pages preview con el proxy y probar auth, administración, tickets, comunidad, novedades, archivos, reinicio y restauración.
+4. Verificar el envío/consumo de emails de forma real tras proporcionar dominio/DNS y una cuenta gratuita válida para remitente autenticado.
+5. Completar páginas legales y seguridad de Owner; mantener Netrex manual y compras apagadas.
+6. Después de pruebas reales públicas y aprobación final del Owner, habilitar el host público y registro.

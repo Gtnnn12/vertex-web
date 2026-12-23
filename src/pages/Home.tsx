@@ -1,37 +1,14 @@
-import { Nav } from '@/components/layout/Nav';
-import { Hero } from '@/components/sections/Hero';
-import { WhatIsVertex } from '@/components/sections/WhatIsVertex';
-import { AppShowcase } from '@/components/sections/AppShowcase';
-import { Beta } from '@/components/sections/Beta';
-import { WhyVertex } from '@/components/sections/WhyVertex';
-import { Communication } from '@/components/sections/Communication';
-import { ScreenSharing } from '@/components/sections/ScreenSharing';
-import { Customize } from '@/components/sections/Customize';
-import { Desktop } from '@/components/sections/Desktop';
-import { OpenSource } from '@/components/sections/OpenSource';
-import { WhoIsBuilding } from '@/components/sections/WhoIsBuilding';
-import { FAQ } from '@/components/sections/FAQ';
-import { Community } from '@/components/sections/Community';
-import { Footer } from '@/components/sections/Footer';
+import { useEffect } from 'react';
+import { VertexLanding } from '@/components/sections/VertexLanding';
+import { useI18n } from '@/i18n';
 
 export function HomePage() {
-  return (
-    <main className="relative">
-      <Nav />
-      <Hero />
-      <WhatIsVertex />
-      <AppShowcase />
-      <Beta />
-      <WhyVertex />
-      <Communication />
-      <ScreenSharing />
-      <Customize />
-      <Desktop />
-      <OpenSource />
-      <WhoIsBuilding />
-      <FAQ />
-      <Community />
-      <Footer />
-    </main>
-  );
+  const { t, lang } = useI18n();
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.title = `Vertex — ${t.landing.title.replace(/\s+/g, ' ')}`;
+    const meta = document.querySelector('meta[name="description"]');
+    meta?.setAttribute('content', t.landing.subtitle);
+  }, [lang, t.landing.subtitle, t.landing.title]);
+  return <VertexLanding />;
 }

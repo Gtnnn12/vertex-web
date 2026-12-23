@@ -1,0 +1,43 @@
+import { useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { Nav } from '@/components/layout/Nav';
+import { useAuth } from '@/lib/auth';
+import { EASE_PREMIUM } from '@/lib/motion';
+
+const CHECKOUT_ENABLED = false;
+const PRODUCT_LINKS = [
+  { amount: '4,99 €', url: 'https://aceptado.gumroad.com/l/dztpfu', productIdConfigured: true },
+  { amount: '20 €', url: 'https://aceptado.gumroad.com/l/kwuyu', productIdConfigured: false },
+  { amount: '40 €', url: 'https://aceptado.gumroad.com/l/zfjzsm', productIdConfigured: false },
+];
+
+export default function NetrexPage() {
+  const { account } = useAuth();
+  const es = document.documentElement.lang === 'es';
+  useEffect(() => { document.title = 'Netrex — Vertex'; }, []);
+  const text = es ? {
+    eyebrow: 'UNA CAPA OPCIONAL', title: 'Vertex, a tu manera.', lead: 'Netrex es la suscripción personal premium de Vertex. La experiencia básica sigue siendo gratuita.',
+    free: 'Vertex básico', premium: 'Netrex personal', freeItems: ['Descargar y usar las funciones básicas', 'Reservar un nickname sin coste', 'Usar iconos y banners animados de servidores'], premiumItems: ['Netrex es una suscripción premium personal y opcional', 'Sus ventajas están en revisión', 'Vertex básico sigue siendo gratuito'],
+    offers: 'Productos existentes', priceNote: 'Importes observados en las páginas públicas. El período de acceso y las condiciones no están confirmados.', oneTime: 'Página de compra puntual (no recurrente)', unavailable: 'Compra desactivada', status: 'No se inicia ningún checkout desde esta página.',
+    account: 'Estado de tu cuenta', active: 'Netrex activo', inactive: 'No tienes una ventaja Netrex activa', manage: 'Para consultar una compra concreta, contacta con soporte. Esta página no permite comprar ni gestionar una suscripción.', support: 'Consultar soporte', return: 'Volver a tu cuenta'
+  } : {
+    eyebrow: 'AN OPTIONAL LAYER', title: 'Vertex, your way.', lead: 'Netrex is Vertex’s personal premium subscription. The basic experience remains free.',
+    free: 'Vertex basic', premium: 'Personal Netrex', freeItems: ['Download and use the basic features', 'Reserve a username at no cost', 'Use animated server icons and banners'], premiumItems: ['Netrex is an optional personal premium subscription', 'Its benefits are being reviewed', 'Vertex basic remains free'],
+    offers: 'Existing products', priceNote: 'Amounts observed on the public Gumroad pages. Access duration and terms are not confirmed.', oneTime: 'One-time purchase page (not recurring)', unavailable: 'Purchasing disabled', status: 'This page does not start a checkout.',
+    account: 'Your account status', active: 'Netrex active', inactive: 'You do not have an active Netrex entitlement', manage: 'For questions about an existing purchase, contact support. This page does not allow purchases or subscription management.', support: 'Contact support', return: 'Back to account'
+  };
+
+  return <main className="netrex-page min-h-screen overflow-hidden bg-[#080a08] text-[#eef1e8]"><Nav /><div className="mx-auto max-w-[1180px] px-5 pb-24 pt-32 sm:px-8 sm:pt-40">
+    <Link to={account ? '/account' : '/'} className="mb-10 inline-flex items-center gap-2 text-xs text-[#9ba495] transition hover:text-white">← {account ? text.return : (es ? 'Volver al inicio' : 'Back to Vertex')}</Link>
+    <motion.header initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .6, ease: EASE_PREMIUM }} className="netrex-product-header relative overflow-hidden border-b border-white/[.1] pb-10 sm:pb-14"><div className="netrex-orbit pointer-events-none absolute -right-10 -top-20 h-[340px] w-[340px] rounded-full border border-[#f2a28b]/10 shadow-[0_0_100px_rgba(242,162,139,.06)] sm:right-6"><div className="absolute inset-8 rounded-full border border-[#f2a28b]/10" /><div className="absolute inset-16 rounded-full border border-[#f2a28b]/10" /><div className="netrex-orbit-character friend friend--lilac friend--lg"><img className="friend-art" src="/friends/nori.webp" alt="" decoding="async"/></div></div><p className="relative font-mono text-[10px] uppercase tracking-[.22em] text-[#f2a28b]">NETREX · {text.eyebrow}</p><h1 className="relative mt-5 max-w-3xl font-display text-5xl leading-[.94] tracking-[-.065em] sm:text-7xl">{text.title}</h1><p className="relative mt-5 max-w-xl text-sm leading-7 text-[#adb5a7] sm:text-base">{text.lead}</p><div className="relative mt-8 flex flex-wrap items-center gap-3"><span className="rounded-full border border-[#f2a28b]/20 bg-[#f2a28b]/[.05] px-3 py-1.5 font-mono text-[9px] uppercase tracking-wider text-[#ffc2ad]">{es ? 'Opcional' : 'Optional'}</span><span className="text-xs text-[#8e978b]">{es ? 'Sin activar pagos desde esta página' : 'No payments are enabled here'}</span></div></motion.header>
+
+    <section className="grid gap-0 border-b border-white/[.1] py-10 md:grid-cols-2"><article className="border-b border-white/[.08] pb-8 md:border-b-0 md:border-r md:pb-0 md:pr-10"><p className="font-mono text-[9px] uppercase tracking-[.18em] text-[#838d7e]">01 / {es ? 'INCLUIDO' : 'INCLUDED'}</p><h2 className="mt-3 font-display text-2xl">{text.free}</h2><ul className="mt-5 space-y-3">{text.freeItems.map((item) => <li key={item} className="flex gap-3 text-sm leading-6 text-[#c1c8bc]"><span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#f2a28b]" />{item}</li>)}</ul></article><article className="pt-8 md:pl-10 md:pt-0"><p className="font-mono text-[9px] uppercase tracking-[.18em] text-[#f2a28b]">02 / {es ? 'VENTAJAS PREMIUM' : 'PREMIUM BENEFITS'}</p><h2 className="mt-3 font-display text-2xl">{text.premium}</h2><ul className="mt-5 space-y-3">{text.premiumItems.map((item) => <li key={item} className="flex gap-3 text-sm leading-6 text-[#c1c8bc]"><span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#f2a28b]" />{item}</li>)}</ul></article></section>
+
+    <section className="py-10"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="font-mono text-[9px] uppercase tracking-[.18em] text-[#818a7d]">03 / GUMROAD</p><h2 className="mt-3 font-display text-3xl">{text.offers}</h2></div><p className="max-w-lg text-xs leading-5 text-[#8d9689]">{text.priceNote}</p></div><div className="mt-6 grid gap-px overflow-hidden rounded-2xl border border-white/[.09] bg-white/[.09] md:grid-cols-3">{PRODUCT_LINKS.map((product, index) => <motion.article key={product.amount} initial={{ opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: .25 }} transition={{ duration: .45, delay: index * .07 }} className="bg-[#0d100d] p-5 sm:p-6"><div className="flex items-start justify-between gap-3"><div><p className="font-mono text-[9px] uppercase tracking-wider text-[#8c9588]">{es ? 'Producto público' : 'Public product'}</p><p className="mt-3 font-display text-4xl tracking-tight">{product.amount}</p></div><span className="rounded-full border border-white/[.08] px-2.5 py-1 font-mono text-[8px] uppercase text-[#9ca497]">EUR</span></div><p className="mt-4 text-xs text-[#bbc2b6]">{text.oneTime}</p><p className="mt-2 text-[11px] leading-5 text-[#7f897c]">{es ? 'Duración, acceso y política de renovación por confirmar.' : 'Duration, access, and renewal terms need confirmation.'}</p><button disabled={!CHECKOUT_ENABLED} aria-disabled="true" title={product.url} className="mt-5 w-full cursor-not-allowed rounded-xl border border-white/[.08] bg-white/[.025] px-4 py-3 text-left text-xs text-[#868f83] disabled:opacity-70"><span className="flex items-center justify-between"><span>{text.unavailable}</span><span aria-hidden="true">↗</span></span></button></motion.article>)}</div><p className="mt-3 text-[11px] text-[#838d80]">{text.status}</p></section>
+
+    {account && <section className="border-y border-white/[.1] py-9"><p className="font-mono text-[9px] uppercase tracking-[.18em] text-[#838d7e]">04 / {text.account}</p><div className="mt-4 flex flex-wrap items-center justify-between gap-4"><div><h2 className="font-display text-2xl">{account.netrex.active ? text.active : text.inactive}</h2>{account.netrex.active && <p className="mt-2 text-xs text-[#a3ac9e]">{account.netrex.plan || 'Netrex'}{account.netrex.until ? ` · ${new Date(account.netrex.until).toLocaleDateString(es ? 'es-ES' : 'en-US')}` : ''}</p>}</div><Link to="/support" className="rounded-full border border-white/10 px-4 py-2.5 text-xs text-[#d0d6ca] transition hover:bg-white/[.04]">{text.support}</Link></div><p className="mt-4 max-w-3xl text-xs leading-6 text-[#8d9689]">{text.manage}</p></section>}
+
+
+  </div></main>;
+}

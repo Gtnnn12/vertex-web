@@ -4,10 +4,11 @@ import { motion } from 'framer-motion';
 import { useI18n, LanguageTransition } from '@/i18n';
 import { EASE_PREMIUM } from '@/lib/motion';
 import { updates, type UpdateTag } from '@/data/updates';
+import { Nav } from '@/components/layout/Nav';
 
 const TAG_STYLES: Record<UpdateTag, string> = {
-  // Green is reserved for feature tags; everything else stays monochrome.
-  feature: 'border-[#57f287]/40 bg-[#57f287]/10 text-[#57f287]',
+  // Coral marks feature updates; status colors remain semantic and restrained.
+  feature: 'border-[#f2a28b]/40 bg-[#f2a28b]/10 text-[#f2a28b]',
   fix: 'border-ink-50/15 bg-ink-50/[0.04] text-ink-400',
   app: 'border-ink-50/15 bg-ink-50/[0.04] text-ink-400',
   web: 'border-ink-50/15 bg-ink-50/[0.04] text-ink-400',
@@ -40,7 +41,8 @@ export default function UpdatesPage() {
 
   return (
     <main className="relative min-h-screen">
-      <div className="mx-auto max-w-3xl px-6 pt-40 pb-28">
+      <Nav />
+      <div className="mx-auto max-w-3xl px-6 pt-28 pb-28">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
